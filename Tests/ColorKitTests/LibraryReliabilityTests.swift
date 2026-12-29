@@ -54,6 +54,19 @@ struct LibraryReliabilityTests {
     }
 
     @Test
+    func enhancementUsesTheDisplayedTextThreshold() {
+        let gray = Color(.sRGB, red: 0.5, green: 0.5, blue: 0.5)
+        let white = Color(.sRGB, red: 1, green: 1, blue: 1)
+        let target = AccessibilityLabPreview.effectiveTarget(.AA, fontSize: 14, bold: true)
+        let result = gray.enhancementResult(with: white, targetLevel: target, strategy: .preserveHue)
+        #expect(result.color == gray)
+        #expect(target == .AALarge)
+        #expect(AccessibilityLabPreview.effectiveTarget(.AAA, fontSize: 14, bold: true) == .AAALarge)
+        #expect(AccessibilityLabPreview.effectiveTarget(.AAA, fontSize: 14, bold: false) == .AAA)
+        #expect(AccessibilityLabPreview.effectiveTarget(.AA, fontSize: 18, bold: false) == .AALarge)
+    }
+
+    @Test
     func complianceUsesTheSameRatioAsSuggestions() {
         for color in [Color.black, Color.white.opacity(0.4), Color(.displayP3, red: 1, green: 0, blue: 0)] {
             let ratio = color.wcagContrastRatio(with: .white)

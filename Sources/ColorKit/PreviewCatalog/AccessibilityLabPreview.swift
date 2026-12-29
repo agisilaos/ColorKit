@@ -170,7 +170,8 @@ public struct AccessibilityLabPreview: View {
     }
 
     private var contrastCheckerSection: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        let target = Self.effectiveTarget(targetLevel, fontSize: fontSize, bold: isBold)
+        return VStack(alignment: .leading, spacing: 20) {
             // Color Selection
             VStack(alignment: .leading, spacing: 10) {
                 Text("Colors")
@@ -246,7 +247,7 @@ public struct AccessibilityLabPreview: View {
                 if showEnhancedColors {
                     let enhancedResult = foregroundColor.enhancementResult(
                         with: backgroundColor,
-                        targetLevel: targetLevel,
+                        targetLevel: target,
                         strategy: selectedStrategy
                     )
 
@@ -274,7 +275,7 @@ public struct AccessibilityLabPreview: View {
 
                         let results = foregroundColor.suggestAccessibleVariantResults(
                             with: backgroundColor,
-                            targetLevel: targetLevel,
+                            targetLevel: target,
                             count: 3
                         )
 
@@ -304,7 +305,7 @@ public struct AccessibilityLabPreview: View {
                         Label("\(level.rawValue) \(passes ? "passes" : "fails")",
                               systemImage: passes ? "checkmark.circle.fill" : "xmark.circle.fill")
                     }
-                    if !showEnhancedColors, ratio < levels[0].minimumRatio {
+                    if !showEnhancedColors, ratio < target.minimumRatio {
                         Text("Enable Show Enhanced Colors to see alternatives.")
                             .font(.caption)
                             .foregroundColor(.secondary)
@@ -455,6 +456,14 @@ public struct AccessibilityLabPreview: View {
     }
 
     // MARK: - Computed Properties
+
+    static func effectiveTarget(_ selection: WCAGContrastLevel, fontSize: CGFloat, bold: Bool) -> WCAGContrastLevel {
+        let applicable = levels(fontSize: fontSize, bold: bold)
+        switch selection {
+        case .AA, .AALarge: return applicable[0]
+        case .AAA, .AAALarge: return applicable[1]
+        }
+    }
 
     static func levels(fontSize: CGFloat, bold: Bool) -> [WCAGContrastLevel] {
         fontSize >= 18 || (bold && fontSize >= 14) ? [.AALarge, .AAALarge] : [.AA, .AAA]
