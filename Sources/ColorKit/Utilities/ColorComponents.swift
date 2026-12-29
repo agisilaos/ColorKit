@@ -18,6 +18,8 @@
 //  License:
 //  MIT License. See LICENSE file for details.
 
+import fenv_h
+
 /// Aggregate color representations without per-conversion availability.
 ///
 /// Values from ``ColorSpaceConverter/getAllColorComponents()`` may contain compatibility
@@ -38,38 +40,85 @@ public struct ColorComponents: Sendable {
 
     /// A human-readable description of the color components
     public var description: String {
-        """
-        RGB:
-        - Red: \(String(format: "%.2f", rgb.red * 255)) (\(String(format: "%.2f", rgb.red)))
-        - Green: \(String(format: "%.2f", rgb.green * 255)) (\(String(format: "%.2f", rgb.green)))
-        - Blue: \(String(format: "%.2f", rgb.blue * 255)) (\(String(format: "%.2f", rgb.blue)))
-        - Alpha: \(String(format: "%.2f", rgb.alpha))
+        // Foundation observes the thread's rounding mode. Only reuse nearest-mode results.
+        guard fegetround() == FE_TONEAREST else { return foundationDescription() }
+        if let text = Self.descriptionCache.lookup(matching: matches) { return text }
+        return cacheDescription()
+    }
 
-        HSL:
-        - Hue: \(String(format: "%.2f", hsl.hue * 360))°
-        - Saturation: \(String(format: "%.2f", hsl.saturation * 100))%
-        - Lightness: \(String(format: "%.2f", hsl.lightness * 100))%
+    private static let descriptionCache = ColorDescriptionCache<Self>()
 
-        HSB:
-        - Hue: \(String(format: "%.2f", hsb.hue * 360))°
-        - Saturation: \(String(format: "%.2f", hsb.saturation * 100))%
-        - Brightness: \(String(format: "%.2f", hsb.brightness * 100))%
+    @inline(never)
+    private func cacheDescription() -> String {
+        let text = formattedDescription()
+        Self.descriptionCache.store(text, for: self)
+        return text
+    }
 
-        CMYK:
-        - Cyan: \(String(format: "%.2f", cmyk.cyan * 100))%
-        - Magenta: \(String(format: "%.2f", cmyk.magenta * 100))%
-        - Yellow: \(String(format: "%.2f", cmyk.yellow * 100))%
-        - Key: \(String(format: "%.2f", cmyk.key * 100))%
+    // Numeric equality would conflate 0.00 and -0.00. Compare the unscaled inputs.
+    private func matches(_ other: ColorComponents) -> Bool {
+        rgb.red.bitPattern == other.rgb.red.bitPattern &&
+        rgb.green.bitPattern == other.rgb.green.bitPattern &&
+        rgb.blue.bitPattern == other.rgb.blue.bitPattern &&
+        rgb.alpha.bitPattern == other.rgb.alpha.bitPattern &&
+        hsl.hue.bitPattern == other.hsl.hue.bitPattern &&
+        hsl.saturation.bitPattern == other.hsl.saturation.bitPattern &&
+        hsl.lightness.bitPattern == other.hsl.lightness.bitPattern &&
+        hsb.hue.bitPattern == other.hsb.hue.bitPattern &&
+        hsb.saturation.bitPattern == other.hsb.saturation.bitPattern &&
+        hsb.brightness.bitPattern == other.hsb.brightness.bitPattern &&
+        cmyk.cyan.bitPattern == other.cmyk.cyan.bitPattern &&
+        cmyk.magenta.bitPattern == other.cmyk.magenta.bitPattern &&
+        cmyk.yellow.bitPattern == other.cmyk.yellow.bitPattern &&
+        cmyk.key.bitPattern == other.cmyk.key.bitPattern &&
+        lab.l.bitPattern == other.lab.l.bitPattern &&
+        lab.a.bitPattern == other.lab.a.bitPattern &&
+        lab.b.bitPattern == other.lab.b.bitPattern &&
+        xyz.x.bitPattern == other.xyz.x.bitPattern &&
+        xyz.y.bitPattern == other.xyz.y.bitPattern &&
+        xyz.z.bitPattern == other.xyz.z.bitPattern
+    }
 
-        LAB:
-        - L: \(String(format: "%.2f", lab.l))
-        - a: \(String(format: "%.2f", lab.a))
-        - b: \(String(format: "%.2f", lab.b))
+    private func formattedDescription() -> String {
+        // 244 literal bytes plus room to store eight bytes at each of 23 fields.
+        // Every write checks capacity, so future template growth safely falls back.
+        let result = String(unsafeUninitializedCapacity: 244 + 23 * 8) { buffer in
+            var writer = ComponentBuffer(buffer: buffer)
+            writeFields(to: &writer)
+            return writer.failed ? 0 : writer.offset
+        }
+        return result.isEmpty ? foundationDescription() : result
+    }
 
-        XYZ:
-        - X: \(String(format: "%.2f", xyz.x))
-        - Y: \(String(format: "%.2f", xyz.y))
-        - Z: \(String(format: "%.2f", xyz.z))
-        """
+    private func foundationDescription() -> String {
+        var writer = FoundationText()
+        writeFields(to: &writer)
+        return writer.text
+    }
+
+    private func writeFields<Writer: ComponentWriter>(to writer: inout Writer) {
+        writer.field("RGB:\n- Red: ", rgb.red * 255)
+        writer.field(" (", rgb.red)
+        writer.field(")\n- Green: ", rgb.green * 255)
+        writer.field(" (", rgb.green)
+        writer.field(")\n- Blue: ", rgb.blue * 255)
+        writer.field(" (", rgb.blue)
+        writer.field(")\n- Alpha: ", rgb.alpha)
+        writer.field("\n\nHSL:\n- Hue: ", hsl.hue * 360)
+        writer.field("°\n- Saturation: ", hsl.saturation * 100)
+        writer.field("%\n- Lightness: ", hsl.lightness * 100)
+        writer.field("%\n\nHSB:\n- Hue: ", hsb.hue * 360)
+        writer.field("°\n- Saturation: ", hsb.saturation * 100)
+        writer.field("%\n- Brightness: ", hsb.brightness * 100)
+        writer.field("%\n\nCMYK:\n- Cyan: ", cmyk.cyan * 100)
+        writer.field("%\n- Magenta: ", cmyk.magenta * 100)
+        writer.field("%\n- Yellow: ", cmyk.yellow * 100)
+        writer.field("%\n- Key: ", cmyk.key * 100)
+        writer.field("%\n\nLAB:\n- L: ", lab.l)
+        writer.field("\n- a: ", lab.a)
+        writer.field("\n- b: ", lab.b)
+        writer.field("\n\nXYZ:\n- X: ", xyz.x)
+        writer.field("\n- Y: ", xyz.y)
+        writer.field("\n- Z: ", xyz.z)
     }
 }
