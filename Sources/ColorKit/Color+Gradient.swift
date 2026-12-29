@@ -30,18 +30,6 @@ import SwiftUI
 /// - Triadic gradients for balanced color schemes
 /// - Monochromatic gradients for subtle variations
 ///
-/// Example usage:
-/// ```swift
-/// // Generate a simple linear gradient
-/// let colors = Color.blue.linearGradient(to: .purple, steps: 10)
-///
-/// // Create a complementary gradient
-/// let complementary = Color.blue.complementaryGradient(steps: 10)
-///
-/// // Generate an analogous color scheme
-/// let analogous = Color.blue.analogousGradient(steps: 10, angle: 0.1)
-/// ```
-///
 /// All gradient generation methods support:
 /// - Custom step counts for granular control
 /// - Multiple color spaces (RGB, HSL, LAB)
@@ -54,19 +42,38 @@ public extension Color {
     /// and end colors.
     ///
     /// Example:
+    /// <!-- swift-example: linear -->
     /// ```swift
-    /// let gradient = Color.blue.linearGradient(
-    ///     to: .purple,
+    /// let seed = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let gradient = seed.linearGradient(
+    ///     to: Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5),
     ///     steps: 10,
     ///     in: .hsl
     /// )
     ///
-    /// // Use in a SwiftUI view
-    /// LinearGradient(
-    ///     colors: gradient,
-    ///     startPoint: .leading,
-    ///     endPoint: .trailing
-    /// )
+    /// func linearPreview() -> some View {
+    ///     LinearGradient(
+    ///         gradient: Gradient(colors: gradient),
+    ///         startPoint: .leading,
+    ///         endPoint: .trailing
+    ///     )
+    /// }
+    /// ```
+    ///
+    /// Compare a two-color ramp with related hues from a single seed.
+    ///
+    /// <!-- swift-example: gradient-family -->
+    /// ```swift
+    /// let seed = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// // Generate a simple linear gradient
+    /// let colors = seed.linearGradient(to: Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5), steps: 10)
+    ///
+    /// // Create a complementary gradient
+    /// let complementary = seed.complementaryGradient(steps: 10)
+    ///
+    /// // Generate an analogous color scheme
+    /// let analogous = seed.analogousGradient(steps: 10, angle: 0.1)
+    /// print(colors.count, complementary.count, analogous.count)
     /// ```
     ///
     /// - Parameters:
@@ -94,21 +101,24 @@ public extension Color {
     /// gradients that work well for highlighting important content.
     ///
     /// Example:
+    /// <!-- swift-example: complementary -->
     /// ```swift
-    /// let gradient = Color.blue.complementaryGradient(
+    /// let seed = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let gradient = seed.complementaryGradient(
     ///     steps: 10,
     ///     in: .hsl
     /// )
     ///
-    /// // Use in a SwiftUI view
-    /// Rectangle()
-    ///     .fill(
-    ///         LinearGradient(
-    ///             colors: gradient,
-    ///             startPoint: .topLeading,
-    ///             endPoint: .bottomTrailing
+    /// func complementaryPreview() -> some View {
+    ///     Rectangle()
+    ///         .fill(
+    ///             LinearGradient(
+    ///                 gradient: Gradient(colors: gradient),
+    ///                 startPoint: .topLeading,
+    ///                 endPoint: .bottomTrailing
+    ///             )
     ///         )
-    ///     )
+    /// }
     /// ```
     ///
     /// - Parameters:
@@ -132,22 +142,25 @@ public extension Color {
     /// that are pleasing to the eye.
     ///
     /// Example:
+    /// <!-- swift-example: analogous -->
     /// ```swift
-    /// let gradient = Color.blue.analogousGradient(
+    /// let seed = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let gradient = seed.analogousGradient(
     ///     steps: 10,
-    ///     angle: 0.1,  // Wider spread between colors
+    ///     angle: 0.1,  // 36° total, centered on the seed
     ///     in: .hsl
     /// )
     ///
-    /// // Create a background with the gradient
-    /// Color.clear
-    ///     .background(
-    ///         LinearGradient(
-    ///             colors: gradient,
-    ///             startPoint: .leading,
-    ///             endPoint: .trailing
+    /// func analogousPreview() -> some View {
+    ///     Color.clear
+    ///         .background(
+    ///             LinearGradient(
+    ///                 gradient: Gradient(colors: gradient),
+    ///                 startPoint: .leading,
+    ///                 endPoint: .trailing
+    ///             )
     ///         )
-    ///     )
+    /// }
     /// ```
     ///
     /// - Parameters:
@@ -175,20 +188,23 @@ public extension Color {
     /// muted hues.
     ///
     /// Example:
+    /// <!-- swift-example: triadic -->
     /// ```swift
-    /// let gradient = Color.blue.triadicGradient(
-    ///     steps: 7,  // Steps per segment
+    /// let seed = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let gradient = seed.triadicGradient(
+    ///     steps: 7,  // Three segments share endpoints for 19 samples
     ///     in: .hsl
     /// )
     ///
-    /// // Create a circular gradient
-    /// Circle()
-    ///     .fill(
-    ///         AngularGradient(
-    ///             colors: gradient,
-    ///             center: .center
+    /// func triadicPreview() -> some View {
+    ///     Circle()
+    ///         .fill(
+    ///             AngularGradient(
+    ///                 gradient: Gradient(colors: gradient),
+    ///                 center: .center
+    ///             )
     ///         )
-    ///     )
+    /// }
     /// ```
     ///
     /// - Parameters:
@@ -215,21 +231,24 @@ public extension Color {
     /// for backgrounds and non-distracting UI elements.
     ///
     /// Example:
+    /// <!-- swift-example: monochromatic -->
     /// ```swift
-    /// let gradient = Color.blue.monochromaticGradient(
+    /// let seed = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let gradient = seed.monochromaticGradient(
     ///     steps: 8,
     ///     lightnessRange: 0.3...0.7  // More mid-tones
     /// )
     ///
-    /// // Create a subtle background
-    /// Rectangle()
-    ///     .fill(
-    ///         LinearGradient(
-    ///             colors: gradient,
-    ///             startPoint: .top,
-    ///             endPoint: .bottom
+    /// func monochromaticPreview() -> some View {
+    ///     Rectangle()
+    ///         .fill(
+    ///             LinearGradient(
+    ///                 gradient: Gradient(colors: gradient),
+    ///                 startPoint: .top,
+    ///                 endPoint: .bottom
+    ///             )
     ///         )
-    ///     )
+    /// }
     /// ```
     ///
     /// - Parameters:
@@ -257,20 +276,23 @@ public extension Color {
     /// balanced than a pure complementary gradient.
     ///
     /// Example:
+    /// <!-- swift-example: split-complementary -->
     /// ```swift
-    /// let gradient = Color.blue.splitComplementaryGradient(
+    /// let seed = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let gradient = seed.splitComplementaryGradient(
     ///     steps: 8,
-    ///     angle: 0.1  // Adjust split angle
+    ///     angle: 0.1  // 36° on either side of the complement
     /// )
     ///
-    /// // Create a dynamic background
-    /// Rectangle()
-    ///     .fill(
-    ///         AngularGradient(
-    ///             colors: gradient,
-    ///             center: .center
+    /// func splitPreview() -> some View {
+    ///     Rectangle()
+    ///         .fill(
+    ///             AngularGradient(
+    ///                 gradient: Gradient(colors: gradient),
+    ///                 center: .center
+    ///             )
     ///         )
-    ///     )
+    /// }
     /// ```
     ///
     /// - Parameters:
@@ -299,22 +321,25 @@ public extension Color {
     /// and variety.
     ///
     /// Example:
+    /// <!-- swift-example: tetradic -->
     /// ```swift
-    /// let gradient = Color.blue.tetradicGradient(
+    /// let seed = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let gradient = seed.tetradicGradient(
     ///     steps: 6,
-    ///     angle: 0.25  // 90° between pairs
+    ///     angle: 0.25  // Four segments share endpoints for 21 samples
     /// )
     ///
-    /// // Create a complex gradient background
-    /// Circle()
-    ///     .fill(
-    ///         AngularGradient(
-    ///             colors: gradient,
-    ///             center: .center,
-    ///             startAngle: .degrees(0),
-    ///             endAngle: .degrees(360)
+    /// func tetradicPreview() -> some View {
+    ///     Circle()
+    ///         .fill(
+    ///             AngularGradient(
+    ///                 gradient: Gradient(colors: gradient),
+    ///                 center: .center,
+    ///                 startAngle: .degrees(0),
+    ///                 endAngle: .degrees(360)
+    ///             )
     ///         )
-    ///     )
+    /// }
     /// ```
     ///
     /// - Parameters:
@@ -356,16 +381,18 @@ public extension Color {
     /// Results are cached for performance when the same interpolation is requested multiple times.
     ///
     /// Example:
+    /// <!-- swift-example: interpolation -->
     /// ```swift
-    /// let start = Color.blue
-    /// let end = Color.purple
+    /// let start = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let end = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
     ///
-    /// // Get color 30% of the way from blue to purple
+    /// // Get color 30% of the way from the start to the end color
     /// let interpolated = start.interpolated(
     ///     with: end,
     ///     amount: 0.3,
     ///     in: .hsl
     /// )
+    /// print(interpolated.hslString() ?? "HSL unavailable")
     /// ```
     ///
     /// - Parameters:
@@ -497,25 +524,15 @@ public extension Color {
 ///   gradients but is more computationally intensive.
 ///
 /// Example:
+/// <!-- swift-example: gradient-spaces -->
 /// ```swift
-/// // Compare different color spaces
-/// let rgbGradient = color1.linearGradient(
-///     to: color2,
-///     steps: 10,
-///     in: .rgb
-/// )
-///
-/// let hslGradient = color1.linearGradient(
-///     to: color2,
-///     steps: 10,
-///     in: .hsl
-/// )
-///
-/// let labGradient = color1.linearGradient(
-///     to: color2,
-///     steps: 10,
-///     in: .lab
-/// )
+/// let color1 = Color(.sRGB, red: 1, green: 0, blue: 0)
+/// let color2 = Color(.sRGB, red: 0, green: 0, blue: 1)
+/// let spaces: [GradientColorSpace] = [.rgb, .hsl, .lab]
+/// let midpoints = spaces.map { color1.interpolated(with: color2, amount: 0.5, in: $0) }
+/// for (space, midpoint) in zip(spaces, midpoints) {
+///     print(space, midpoint.hexValue() ?? "Hex unavailable")
+/// }
 /// ```
 ///
 /// `allCases` lists RGB, HSL, then LAB. Existing cases retain their relative order through 3.x.

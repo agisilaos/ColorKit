@@ -33,6 +33,7 @@ import SwiftUI
 ///
 /// For new callers, prefer `generateAssessedPalette(from:against:)` and inspect each outcome.
 /// Legacy candidate examples:
+/// <!-- swift-example: generator -->
 /// ```swift
 /// // Create a generator with custom configuration
 /// let config = AccessiblePaletteGenerator.Configuration(
@@ -43,7 +44,7 @@ import SwiftUI
 /// let generator = AccessiblePaletteGenerator(configuration: config)
 ///
 /// // Generate a palette from a seed color
-/// let seedColor = Color.blue
+/// let seedColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
 /// let palette = generator.generatePalette(from: seedColor)
 ///
 /// // Create a theme candidate
@@ -51,6 +52,8 @@ import SwiftUI
 ///     from: seedColor,
 ///     name: "Ocean Theme"
 /// )
+/// // Check the actual roles you plan to pair.
+/// for swatch in palette { print(swatch.contrastResult(with: theme.background.base)) }
 /// ```
 public struct AccessiblePaletteGenerator {
     /// Configuration options for palette generation.
@@ -61,12 +64,14 @@ public struct AccessiblePaletteGenerator {
     /// Transfer these settings between tasks and construct the processor where it is used.
     ///
     /// Example:
+    /// <!-- swift-example: palette-config -->
     /// ```swift
     /// let config = AccessiblePaletteGenerator.Configuration(
-    ///     targetLevel: .AAA,        // Highest accessibility level
+    ///     targetLevel: .AAA,        // Target for normal text
     ///     paletteSize: 7,           // Request 7 colors
     ///     includeBlackAndWhite: true // Include black and white
     /// )
+    /// print(config.minimumContrastRatio) // 7.0
     /// ```
     public struct Configuration: Sendable {
         /// The minimum contrast ratio targeted for generated candidates.
@@ -100,12 +105,14 @@ public struct AccessiblePaletteGenerator {
         /// Creates a new configuration with the specified parameters.
         ///
         /// Example:
+        /// <!-- swift-example: palette-size -->
         /// ```swift
-        /// let config = Configuration(
-        ///     targetLevel: .AA,
-        ///     paletteSize: 5,
-        ///     includeBlackAndWhite: true
+        /// let config = AccessiblePaletteGenerator.Configuration(
+        ///     paletteSize: 2, includeBlackAndWhite: true
         /// )
+        /// let generator = AccessiblePaletteGenerator(configuration: config)
+        /// let palette = generator.generatePalette(from: Color(white: 0.5))
+        /// print(palette.count) // 3 because the seed and both endpoints are retained.
         /// ```
         ///
         /// - Parameters:
@@ -130,16 +137,14 @@ public struct AccessiblePaletteGenerator {
     /// Creates a new palette generator with the specified configuration.
     ///
     /// Example:
+    /// <!-- swift-example: generator-config -->
     /// ```swift
-    /// // Use default configuration
-    /// let generator = AccessiblePaletteGenerator()
-    ///
-    /// // Or with custom configuration
-    /// let config = AccessiblePaletteGenerator.Configuration(
-    ///     targetLevel: .AAA,
-    ///     paletteSize: 6
-    /// )
-    /// let customGenerator = AccessiblePaletteGenerator(configuration: config)
+    /// let generator = AccessiblePaletteGenerator(configuration: .init(
+    ///     targetLevel: .AAA, paletteSize: 6
+    /// ))
+    /// let seed = Color(white: 0.5)
+    /// let entries = generator.generateAssessedPalette(from: seed, against: .white)
+    /// for entry in entries { print(entry.status) }
     /// ```
     ///
     /// - Parameter configuration: The configuration to use for generating palettes
@@ -164,18 +169,19 @@ public struct AccessiblePaletteGenerator {
     /// 4. Falls back to default colors if needed
     ///
     /// Example:
+    /// <!-- swift-example: generate-palette -->
     /// ```swift
     /// let generator = AccessiblePaletteGenerator()
-    /// let seedColor = Color.blue
+    /// let seedColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
     ///
     /// // Generate a palette
     /// let palette = generator.generatePalette(from: seedColor)
     ///
-    /// // Use colors in UI
-    /// ForEach(palette, id: \.self) { color in
-    ///     Rectangle()
-    ///         .fill(color)
-    ///         .frame(height: 50)
+    /// // A palette can contain repeated colors. Identify each swatch by position.
+    /// func swatches() -> some View {
+    ///     ForEach(palette.indices, id: \.self) { index in
+    ///         Rectangle().fill(palette[index]).frame(height: 50)
+    ///     }
     /// }
     /// ```
     ///
@@ -325,19 +331,18 @@ public struct AccessiblePaletteGenerator {
     /// - Text color (ensures readability)
     ///
     /// Example:
+    /// <!-- swift-example: generate-theme -->
     /// ```swift
     /// let generator = AccessiblePaletteGenerator()
-    /// let seedColor = Color.blue
+    /// let seedColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
     ///
     /// let theme = generator.generateAccessibleTheme(
     ///     from: seedColor,
     ///     name: "Ocean Theme"
     /// )
     ///
-    /// // Use in SwiftUI
-    /// Text("Heading")
-    ///     .foregroundColor(theme.text.base)
-    ///     .background(theme.background.base)
+    /// let pair = theme.text.base.contrastResult(with: theme.background.base)
+    /// print(pair) // Assess other roles separately.
     /// ```
     ///
     /// - Parameters:

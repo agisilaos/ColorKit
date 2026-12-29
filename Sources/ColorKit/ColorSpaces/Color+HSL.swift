@@ -31,12 +31,13 @@ import SwiftUI
 /// - User interfaces for color selection
 ///
 /// Example usage:
+/// <!-- swift-example: hsl-roundtrip -->
 /// ```swift
 /// // Create a color from HSL values
 /// let color = Color(
 ///     hue: 0.6,        // Blue (60% around color wheel)
 ///     saturation: 0.8, // Quite saturated
-///     lightness: 0.5   // Medium brightness
+///     lightness: 0.5   // Midpoint lightness
 /// )
 ///
 /// // Get HSL components
@@ -48,7 +49,7 @@ import SwiftUI
 ///
 /// // Get string representation
 /// if let hslStr = color.hslString() {
-///     print(hslStr)  // "hsl(216, 80%, 50%)"
+///     print(hslStr)  // Whole degrees and percentages truncate fractions.
 /// }
 /// ```
 public extension Color {
@@ -61,8 +62,9 @@ public extension Color {
     /// The results are cached for performance in subsequent calls.
     ///
     /// Example:
+    /// <!-- swift-example: hsl-components -->
     /// ```swift
-    /// let color = Color.blue
+    /// let color = Color(hue: 0.6, saturation: 0.5, lightness: 0.5)
     /// if let hsl = color.hslComponents() {
     ///     // Create a lighter version
     ///     let lighter = Color(
@@ -77,6 +79,9 @@ public extension Color {
     ///         saturation: min(1, hsl.saturation + 0.3),
     ///         lightness: hsl.lightness
     ///     )
+    ///     print(lighter.hslString() ?? "Unavailable", vibrant.hslString() ?? "Unavailable")
+    /// } else {
+    ///     print("HSL unavailable")
     /// }
     /// ```
     ///
@@ -125,6 +130,7 @@ public extension Color {
     /// 4. Adjusts for lightness
     ///
     /// Example:
+    /// <!-- swift-example: hsl-init -->
     /// ```swift
     /// // Create a pastel blue
     /// let pastelBlue = Color(
@@ -144,8 +150,9 @@ public extension Color {
     /// let gray = Color(
     ///     hue: 0,          // Hue doesn't matter
     ///     saturation: 0,   // No color
-    ///     lightness: 0.5   // Medium brightness
+    ///     lightness: 0.5   // Midpoint lightness
     /// )
+    /// for sample in [pastelBlue, deepPurple, gray] { print(sample.hexValue() ?? "Unavailable") }
     /// ```
     ///
     /// - Parameters:
@@ -183,26 +190,14 @@ public extension Color {
     /// ranges (hue: 0-360, saturation/lightness: 0-100%).
     ///
     /// Example:
+    /// <!-- swift-example: hsl-string -->
     /// ```swift
-    /// let color = Color(
-    ///     hue: 0.33,       // 120° (Green)
-    ///     saturation: 0.5, // 50%
-    ///     lightness: 0.75  // 75%
-    /// )
-    ///
-    /// if let hslStr = color.hslString() {
-    ///     print(hslStr)  // Prints: "hsl(120, 50%, 75%)"
-    /// }
-    ///
-    /// // Use for debugging color schemes
-    /// let colors = [
-    ///     Color(hue: 0.0, saturation: 0.8, lightness: 0.5),
-    ///     Color(hue: 0.33, saturation: 0.8, lightness: 0.5),
-    ///     Color(hue: 0.66, saturation: 0.8, lightness: 0.5)
-    /// ]
-    ///
-    /// colors.forEach { color in
-    ///     print(color.hslString() ?? "unknown")
+    /// // Use a third of a turn for green. The formatter truncates fractional degrees.
+    /// let color = Color(hue: 1.0 / 3.0, saturation: 0.5, lightness: 0.75)
+    /// if let description = color.hslString() {
+    ///     print(description) // hsl(120, 50%, 75%)
+    /// } else {
+    ///     print("HSL unavailable")
     /// }
     /// ```
     ///

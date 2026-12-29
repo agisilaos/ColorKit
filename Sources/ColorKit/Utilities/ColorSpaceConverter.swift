@@ -31,12 +31,13 @@ import AppKit
 /// - XYZ (CIE XYZ)
 ///
 /// Example usage:
+/// <!-- swift-example: converter-lab -->
 /// ```swift
-/// let color = Color.red
+/// let color = Color(.sRGB, red: 1, green: 0, blue: 0)
 /// let converter = ColorSpaceConverter(color: color)
 /// let components = converter.getAllColorComponents()
 ///
-/// // Access different color space representations
+/// // Read the D65 coordinates for fixed red.
 /// let lab = components.lab
 /// print("L: \(lab.l), a: \(lab.a), b: \(lab.b)")
 /// ```
@@ -66,14 +67,18 @@ public struct ColorSpaceConverter {
     /// their availability matters; a zero coordinate alone is not evidence of success.
     ///
     /// Example:
+    /// <!-- swift-example: aggregate-components -->
     /// ```swift
-    /// let converter = ColorSpaceConverter(color: .blue)
+    /// let converter = ColorSpaceConverter(color: Color(white: 1))
     /// let components = converter.getAllColorComponents()
     ///
-    /// // Access RGB components
+    /// // RGB channels use 0...1.
     /// print("R: \(components.rgb.red), G: \(components.rgb.green), B: \(components.rgb.blue)")
     ///
-    /// // Access LAB components
+    /// // XYZ uses Y = 100 for reference white.
+    /// print("Y", components.xyz.y)
+    ///
+    /// // LAB uses L* = 100 for reference white.
     /// print("L: \(components.lab.l), a: \(components.lab.a), b: \(components.lab.b)")
     /// ```
     ///

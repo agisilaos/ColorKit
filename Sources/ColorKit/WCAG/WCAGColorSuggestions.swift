@@ -13,19 +13,16 @@
 
 import SwiftUI
 
-/// A utility for generating accessible color suggestions that meet WCAG contrast requirements.
+/// Suggests foreground colors for a background and a WCAG contrast target.
 ///
-/// `WCAGColorSuggestions` provides sophisticated algorithms for adjusting colors to meet
-/// accessibility guidelines while attempting to maintain the original color's character.
-/// It uses a two-step approach:
-///
-/// 1. Lightness adjustments (preserving hue and saturation)
-/// 2. Saturation adjustments (if lightness adjustments alone aren't sufficient)
+/// Check each candidate against the actual background before using it. A fallback
+/// can miss the target, and some inputs cannot be measured.
 ///
 /// Example usage:
+/// <!-- swift-example: suggestions -->
 /// ```swift
-/// let backgroundColor = Color.blue
-/// let textColor = Color.gray
+/// let backgroundColor = Color(white: 1)
+/// let textColor = Color(white: 0.6)
 ///
 /// // Create suggestions generator
 /// let suggestions = WCAGColorSuggestions(
@@ -34,14 +31,14 @@ import SwiftUI
 ///     targetLevel: .AA
 /// )
 ///
-/// // Get accessible color suggestions
-/// let accessibleColors = suggestions.generateSuggestions()
-///
-/// // Use the first suggestion
-/// if let accessibleColor = accessibleColors.first {
-///     Text("Accessible Text")
-///         .foregroundColor(accessibleColor)
-///         .background(backgroundColor)
+/// let candidates = suggestions.generateSuggestions()
+/// let passing = candidates.filter {
+///     $0.accessibilityResult(against: backgroundColor, targetLevel: .AA).meetsTarget
+/// }
+/// if let first = passing.first {
+///     print("AA candidate", first)
+/// } else {
+///     print("No verified candidate")
 /// }
 /// ```
 public struct WCAGColorSuggestions {
@@ -71,12 +68,15 @@ public struct WCAGColorSuggestions {
     /// generating accessible color suggestions.
     ///
     /// Example:
+    /// <!-- swift-example: suggestion-target -->
     /// ```swift
     /// let generator = WCAGColorSuggestions(
     ///     baseColor: .white,      // Background color
-    ///     targetColor: .gray,     // Text color to adjust
-    ///     targetLevel: .AAA       // Highest compliance level
+    ///     targetColor: Color(white: 0.6),     // Text color to adjust
+    ///     targetLevel: .AAA       // Target for normal text
     /// )
+    /// let candidates = generator.generateSuggestions()
+    /// for color in candidates { print(color.accessibilityResult(against: .white, targetLevel: .AAA).status) }
     /// ```
     ///
     /// - Parameters:
@@ -89,7 +89,7 @@ public struct WCAGColorSuggestions {
         self.targetLevel = targetLevel
     }
 
-    /// Generates a set of color suggestions that meet WCAG compliance requirements.
+    /// Generates candidates for the requested contrast level.
     ///
     /// This method attempts to find accessible colors through a series of adjustments:
     /// 1. First checks if the original color is already compliant
@@ -98,25 +98,27 @@ public struct WCAGColorSuggestions {
     /// 4. Falls back to black or white as a last resort
     ///
     /// Example:
+    /// <!-- swift-example: suggestion-strategies -->
     /// ```swift
     /// let suggestions = WCAGColorSuggestions(
     ///     baseColor: .white,
-    ///     targetColor: .gray
+    ///     targetColor: Color(.sRGB, red: 0.5, green: 0.6, blue: 0.8)
     /// )
     ///
-    /// // Get suggestions preserving hue
+    /// // Try changing lightness first.
     /// let preservingHue = suggestions.generateSuggestions(preserveHue: true)
     ///
-    /// // Get suggestions allowing hue changes
-    /// let anyHue = suggestions.generateSuggestions(preserveHue: false)
+    /// // Skip the lightness search.
+    /// let fallback = suggestions.generateSuggestions(preserveHue: false)
+    /// for color in preservingHue + fallback { print(color.contrastResult(with: .white)) }
     /// ```
     ///
     /// - Parameter preserveHue: Whether to preserve the original hue when generating suggestions.
     ///                         If true, will first try to achieve compliance by only adjusting lightness.
     ///                         If false or if lightness adjustment fails, will also adjust saturation.
-    /// - Returns: An array of suggested colors that meet the required contrast level.
-    ///           Returns the original color if it already meets the requirements.
-    ///           Falls back to black or white if no other suggestions are found.
+    /// - Returns: The original color if it passes the legacy check or HSL conversion fails.
+    ///   Otherwise returns an adjusted candidate or a black or white fallback.
+    ///   Check the returned color with `accessibilityResult(against:targetLevel:)`.
     public func generateSuggestions(preserveHue: Bool = true) -> [Color] {
         // Return original if already compliant
         if isColorCompliant(targetColor) {

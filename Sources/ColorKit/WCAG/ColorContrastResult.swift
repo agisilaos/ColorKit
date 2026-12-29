@@ -87,9 +87,14 @@ public extension Color {
     /// luminance; composite a translucent color against its background first.
     ///
     /// Example:
+    /// <!-- swift-example: strict-luminance -->
     /// ```swift
-    /// if let luminance = Color(red: 0.35, green: 0.35, blue: 0.35).relativeLuminanceValue() {
-    ///     print("Relative luminance: \(luminance)")
+    /// let translucent = Color(.sRGB, red: 0, green: 0, blue: 1, opacity: 0.5)
+    /// let luminance = translucent.relativeLuminanceValue()
+    /// if let luminance {
+    ///     print(luminance) // 0.0722 before compositing
+    /// } else {
+    ///     print("Luminance unavailable")
     /// }
     /// ```
     ///
@@ -109,12 +114,16 @@ public extension Color {
     /// backgrounds produce an unavailable result rather than an invented ratio.
     ///
     /// Example:
+    /// <!-- swift-example: contrast-result -->
     /// ```swift
-    /// switch Color(red: 0.35, green: 0.35, blue: 0.35).contrastResult(with: .white) {
+    /// let text = Color(white: 0)
+    /// let background = Color(.sRGB, red: 1, green: 1, blue: 1, opacity: 0.5)
+    /// let contrast = text.contrastResult(with: background)
+    /// switch contrast {
     /// case .available(let measurement):
-    ///     print("Contrast ratio: \(measurement.ratio):1")
+    ///     print(measurement.ratio, measurement.passingLevels)
     /// case .unavailable(let issues):
-    ///     print("Unavailable: \(issues.foreground), \(issues.background)")
+    ///     print(issues.foreground, issues.background) // The background is translucent.
     /// }
     /// ```
     ///

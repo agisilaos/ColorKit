@@ -24,7 +24,9 @@ The library requires Swift tools 6.0, iOS 14, and macOS 12. Examples may have hi
 
 ### Checked examples
 
-`scripts/check_documentation.py` compiles actual Swift fences marked with `<!-- swift-example: example-id -->`, including the introductory `///` documentation in `ColorKit.swift`. Add each marker to the script's explicit inventory; removing a required marker must not silently reduce coverage.
+`scripts/check_documentation.py` compiles actual Swift fences marked with `<!-- swift-example: example-id -->`, including `///` examples in Swift source. Add each marker to the script's explicit inventory so removing a required example fails the check.
+
+For public symbol examples, add an entry under the source path in `SYMBOL_EXAMPLES`. Supply a Swift Boolean expression to verify a deterministic result or `None` for compile-only coverage. Use fixed inputs for numeric results. Keep examples that mutate `ThemeManager.shared` compile-only so execution order cannot change their results.
 
 The READMEs contain checked quick starts and catalog examples. The bilingual [usage guides](docs/Usage.md) contain the conversion and workflow recipes. Keep snippets self-contained and translations semantically aligned.
 

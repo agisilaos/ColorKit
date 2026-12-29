@@ -30,9 +30,12 @@ import SwiftUI
 /// - ``minimumChange``: Prefers the smallest examined perceptual adjustment
 ///
 /// Example:
+/// <!-- swift-example: strategy -->
 /// ```swift
-/// let strategy = AdjustmentStrategy.preserveHue
-/// print(strategy.description) // "Prefers preserving hue..."
+/// // Surface each strategy as a preference to the caller.
+/// for strategy in AdjustmentStrategy.allCases {
+///     print(strategy.description)
+/// }
 /// ```
 public enum AdjustmentStrategy: String, CaseIterable, Identifiable, Sendable {
     /// Prefers preserving hue while adjusting saturation and lightness.
@@ -91,27 +94,19 @@ public enum AdjustmentStrategy: String, CaseIterable, Identifiable, Sendable {
 /// the original design.
 ///
 /// For new callers, prefer `enhanceColorResult(_:against:)` and inspect `meetsTarget`.
-/// Legacy candidate examples:
+/// Example with a measured outcome:
+/// <!-- swift-example: enhancer -->
 /// ```swift
-/// // Create an enhancer targeting WCAG AA compliance
-/// let config = AccessibilityEnhancer.Configuration(
-///     targetLevel: .AA,
-///     strategy: .preserveHue
-/// )
-/// let enhancer = AccessibilityEnhancer(configuration: config)
-///
-/// // Enhance a color against a background
-/// let enhancedColor = enhancer.enhanceColor(
-///     .blue,
-///     against: .white
-/// )
-///
-/// // Get legacy variant candidates
-/// let variants = enhancer.suggestAccessibleVariants(
-///     for: .blue,
-///     against: .white,
-///     count: 3
-/// )
+/// let enhancer = AccessibilityEnhancer(configuration: .init(
+///     targetLevel: .AA, strategy: .preserveHue
+/// ))
+/// let text = Color(white: 0.6)
+/// let result = enhancer.enhanceColorResult(text, against: .white)
+/// if result.meetsTarget {
+///     print("AA candidate", result.color)
+/// } else {
+///     print(result.status)
+/// }
 /// ```
 public class AccessibilityEnhancer {
     /// Configuration options for the accessibility enhancement process.
@@ -122,6 +117,7 @@ public class AccessibilityEnhancer {
     /// Transfer these settings between tasks and construct the processor where it is used.
     ///
     /// Example:
+    /// <!-- swift-example: enhancement-config -->
     /// ```swift
     /// let config = AccessibilityEnhancer.Configuration(
     ///     targetLevel: .AA,
@@ -129,6 +125,9 @@ public class AccessibilityEnhancer {
     ///     maxPerceptualDistance: 25,
     ///     preferDarker: true
     /// )
+    /// let enhancer = AccessibilityEnhancer(configuration: config)
+    /// let result = enhancer.enhanceColorResult(Color(white: 0.55), against: .white)
+    /// print(result.status, result.isWithinPerceptualDistanceBudget == true)
     /// ```
     public struct Configuration: Sendable {
         /// The WCAG contrast level to achieve.
@@ -193,16 +192,19 @@ public class AccessibilityEnhancer {
     /// a passing candidate from best effort or unavailable measurement.
     ///
     /// Example:
+    /// <!-- swift-example: legacy-enhance -->
     /// ```swift
     /// let enhancer = AccessibilityEnhancer()
-    /// let textColor = Color.blue
+    /// let textColor = Color(white: 0.6)
     /// let backgroundColor = Color.white
     ///
     /// // Get a legacy candidate without a target or budget guarantee
-    /// let accessibleColor = enhancer.enhanceColor(
+    /// let candidate = enhancer.enhanceColor(
     ///     textColor,
     ///     against: backgroundColor
     /// )
+    /// let assessment = candidate.accessibilityResult(against: backgroundColor, targetLevel: .AA)
+    /// print(assessment.status)
     /// ```
     ///
     /// - Parameters:
@@ -258,9 +260,10 @@ public class AccessibilityEnhancer {
     /// outcome for each candidate.
     ///
     /// Example:
+    /// <!-- swift-example: legacy-variants -->
     /// ```swift
     /// let enhancer = AccessibilityEnhancer()
-    /// let brandColor = Color.blue
+    /// let brandColor = Color(.sRGB, red: 0.4, green: 0.6, blue: 0.8)
     /// let backgroundColor = Color.white
     ///
     /// // Request up to three legacy candidates
@@ -270,11 +273,11 @@ public class AccessibilityEnhancer {
     ///     count: 3
     /// )
     ///
-    /// // Use variants in UI
-    /// ForEach(variants, id: \.self) { variant in
-    ///     Text("Sample Text")
-    ///         .foregroundColor(variant)
+    /// // Verify candidates against the background used for display.
+    /// let passing = variants.filter {
+    ///     $0.accessibilityResult(against: backgroundColor, targetLevel: .AA).meetsTarget
     /// }
+    /// print(passing.count, "of", variants.count, "meet AA")
     /// ```
     ///
     /// - Parameters:

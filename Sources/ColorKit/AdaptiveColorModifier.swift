@@ -61,21 +61,18 @@ public extension View {
     /// resolves its HSL components and changes lightness while retaining opacity.
     ///
     /// Example:
+    /// <!-- swift-example: adaptive-color -->
     /// ```swift
-    /// Text("Adaptive Text")
-    ///     .adaptiveColor(
-    ///         light: .blue,      // Color for light mode
-    ///         dark: .cyan,       // Color for dark mode
-    ///         brightnessAdjustment: 0.1  // Slightly brighter
-    ///     )
-    ///
-    /// Button("Action") {
-    ///     // Action here
+    /// struct AdaptiveLabel: View {
+    ///     var body: some View {
+    ///         Text("Adaptive text")
+    ///             .adaptiveColor(
+    ///                 light: Color(white: 0.1),
+    ///                 dark: Color(white: 0.8),
+    ///                 brightnessAdjustment: 0.1 // Adds to HSL lightness in either mode.
+    ///             )
+    ///     }
     /// }
-    /// .adaptiveColor(
-    ///     light: .indigo,
-    ///     dark: .mint
-    /// )
     /// ```
     ///
     /// - Parameters:
@@ -94,21 +91,16 @@ public extension View {
     /// adjustment uses the existing black/white fallback, which may not meet the minimum.
     ///
     /// Example:
+    /// <!-- swift-example: high-contrast-color -->
     /// ```swift
-    /// // Request a contrast ratio of 4.5:1
-    /// Text("Readable Text")
-    ///     .highContrastColor(
-    ///         base: .blue,
-    ///         background: .white
-    ///     )
-    ///
-    /// // Request a stricter contrast ratio of 7:1
-    /// Text("High Contrast Text")
-    ///     .highContrastColor(
-    ///         base: .purple,
-    ///         background: .white,
-    ///         minimumRatio: 7.0
-    ///     )
+    /// struct ContrastLabel: View {
+    ///     var body: some View {
+    ///         let paper = Color(white: 1)
+    ///         Text("Request 7:1")
+    ///             .highContrastColor(base: Color(white: 0.5), background: paper, minimumRatio: 7)
+    ///             .background(paper) // The modifier only sets the foreground.
+    ///     }
+    /// }
     /// ```
     ///
     /// - Parameters:

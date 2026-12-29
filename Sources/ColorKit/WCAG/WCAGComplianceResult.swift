@@ -21,24 +21,25 @@
 /// - Methods to determine compliance levels
 ///
 /// Example usage:
+/// <!-- swift-example: compliance-result -->
 /// ```swift
-/// let textColor = Color.blue
+/// let textColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
 /// let backgroundColor = Color.white
 ///
 /// // Check compliance
-/// let result = textColor.checkWCAGCompliance(against: backgroundColor)
+/// let result = textColor.wcagCompliance(with: backgroundColor)
 ///
 /// // Print the contrast ratio
 /// print("Contrast ratio: \(result.contrastRatio):1")
 ///
 /// // Check if suitable for body text
 /// if result.passesAA {
-///     print("Safe to use for body text")
+///     print("Meets AA contrast for normal text")
 /// }
 ///
 /// // Get highest passing level
 /// if let highest = result.highestLevel {
-///     print("Highest compliance: \(highest.description)")
+///     print("Highest passing contrast level: \(highest.description)")
 /// }
 /// ```
 public struct WCAGComplianceResult {
@@ -106,8 +107,11 @@ public struct WCAGComplianceResult {
     /// 4. AAA (most stringent)
     ///
     /// Example:
+    /// <!-- swift-example: passing-levels -->
     /// ```swift
-    /// let result = textColor.checkWCAGCompliance(against: backgroundColor)
+    /// let textColor = Color(white: 0.4)
+    /// let backgroundColor = Color(white: 1)
+    /// let result = textColor.wcagCompliance(with: backgroundColor)
     /// for level in result.passes {
     ///     print("✓ Passes \(level.description)")
     /// }

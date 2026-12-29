@@ -30,28 +30,18 @@ import SwiftUI
 /// - Dark variants for emphasis
 ///
 /// Example usage:
+/// <!-- swift-example: theme-roles -->
 /// ```swift
-/// // Create a theme with individual colors
 /// let oceanTheme = ColorTheme(
-///     name: "Ocean",
-///     primary: .blue,
-///     secondary: .cyan,
-///     accent: .teal,
-///     background: .white,
-///     text: .black
+///     name: "Ocean", primary: Color(white: 0.1), secondary: .blue,
+///     accent: .purple, background: .white, text: .black
 /// )
-///
-/// // Use in SwiftUI views
-/// Text("Primary Button")
-///     .foregroundColor(oceanTheme.text.base)
-///     .background(oceanTheme.primary.base)
-///
-/// Text("Secondary Text")
-///     .foregroundColor(oceanTheme.text.light)
-///
-/// // Use status colors
-/// Text("Success!")
-///     .foregroundColor(oceanTheme.status.success)
+/// func title() -> some View {
+///     Text("Ocean")
+///         .themedColor(.text)
+///         .themedBackground(.base)
+///         .applyTheme(oceanTheme)
+/// }
 /// ```
 public struct ColorTheme: Equatable, Hashable, Sendable {
     /// The theme's name for identification and display purposes.
@@ -112,28 +102,29 @@ public struct ColorTheme: Equatable, Hashable, Sendable {
     /// every color in the theme.
     ///
     /// Example:
+    /// <!-- swift-example: theme-explicit -->
     /// ```swift
     /// let theme = ColorTheme(
     ///     name: "Custom Theme",
     ///     primary: ThemeColorSet(
     ///         base: .blue,
-    ///         light: .blue.opacity(0.8),
-    ///         dark: .blue.opacity(1.2)
+    ///         light: Color(red: 0.5, green: 0.75, blue: 1),
+    ///         dark: Color(red: 0, green: 0.125, blue: 0.375)
     ///     ),
     ///     secondary: ThemeColorSet(
     ///         base: .gray,
-    ///         light: .gray.opacity(0.8),
-    ///         dark: .gray.opacity(1.2)
+    ///         light: Color(white: 0.8),
+    ///         dark: Color(white: 0.2)
     ///     ),
     ///     accent: ThemeColorSet(
     ///         base: .purple,
-    ///         light: .purple.opacity(0.8),
-    ///         dark: .purple.opacity(1.2)
+    ///         light: Color(red: 0.8, green: 0.6, blue: 1),
+    ///         dark: Color(red: 0.25, green: 0, blue: 0.4)
     ///     ),
     ///     background: ThemeColorSet(
-    ///         base: .white,
-    ///         light: .gray.opacity(0.1),
-    ///         dark: .gray.opacity(0.2)
+    ///         base: Color(white: 0.9),
+    ///         light: .white,
+    ///         dark: Color(white: 0.8)
     ///     ),
     ///     text: ThemeColorSet(
     ///         base: .black,
@@ -146,6 +137,7 @@ public struct ColorTheme: Equatable, Hashable, Sendable {
     ///         error: .red
     ///     )
     /// )
+    /// print(theme.text.base.contrastResult(with: theme.background.base))
     /// ```
     ///
     /// - Parameters:
@@ -182,20 +174,22 @@ public struct ColorTheme: Equatable, Hashable, Sendable {
     /// every variant.
     ///
     /// Example:
+    /// <!-- swift-example: theme-automatic -->
     /// ```swift
     /// // Create a theme with just base colors
     /// let quickTheme = ColorTheme(
     ///     name: "Quick Theme",
-    ///     primary: .blue,      // Variants auto-generated
-    ///     secondary: .gray,    // Variants auto-generated
-    ///     accent: .purple,     // Variants auto-generated
-    ///     background: .white,  // Variants auto-generated
-    ///     text: .black        // Variants auto-generated
+    ///     primary: Color(hue: 0.6, saturation: 0.5, lightness: 0.5),
+    ///     secondary: .gray,
+    ///     accent: .purple,
+    ///     background: .white,
+    ///     text: .black
     /// )
     ///
     /// // Access auto-generated variants
     /// let lightPrimary = quickTheme.primary.light
     /// let darkPrimary = quickTheme.primary.dark
+    /// for variant in [lightPrimary, darkPrimary] { print(variant.hslString() ?? "Unavailable") }
     /// ```
     ///
     /// - Parameters:
@@ -237,25 +231,21 @@ public struct ColorTheme: Equatable, Hashable, Sendable {
 /// visual harmony.
 ///
 /// Example usage:
+/// <!-- swift-example: variant-sets -->
 /// ```swift
 /// // Create manually
 /// let blueSet = ThemeColorSet(
 ///     base: .blue,
-///     light: .blue.opacity(0.8),
-///     dark: .blue.opacity(1.2)
+///     light: Color(red: 0.5, green: 0.75, blue: 1),
+///     dark: Color(red: 0, green: 0.125, blue: 0.375)
 /// )
 ///
 /// // Or auto-generate variants
 /// let autoSet = ThemeColorSet.from(base: .blue)
 ///
-/// // Use in SwiftUI
-/// VStack {
-///     Text("Strong Emphasis")
-///         .foregroundColor(blueSet.dark)
-///     Text("Normal Text")
-///         .foregroundColor(blueSet.base)
-///     Text("Subtle Text")
-///         .foregroundColor(blueSet.light)
+/// // Compare the explicit and generated variants on the same background.
+/// for ink in [blueSet.dark, autoSet.dark] {
+///     print(ink.contrastResult(with: .white))
 /// }
 /// ```
 public struct ThemeColorSet: Equatable, Hashable, Sendable {
@@ -283,12 +273,14 @@ public struct ThemeColorSet: Equatable, Hashable, Sendable {
     /// Creates a new theme color set with explicit variants.
     ///
     /// Example:
+    /// <!-- swift-example: explicit-variants -->
     /// ```swift
     /// let primaryColors = ThemeColorSet(
     ///     base: .blue,
-    ///     light: .blue.opacity(0.8),
-    ///     dark: .blue.opacity(1.2)
+    ///     light: Color(red: 0.5, green: 0.75, blue: 1),
+    ///     dark: Color(red: 0, green: 0.125, blue: 0.375)
     /// )
+    /// print(primaryColors.dark.hexString() ?? "Hex unavailable")
     /// ```
     ///
     /// - Parameters:
@@ -308,10 +300,12 @@ public struct ThemeColorSet: Equatable, Hashable, Sendable {
     /// maintain the color's character while providing clear visual hierarchy.
     ///
     /// Example:
+    /// <!-- swift-example: generated-variants -->
     /// ```swift
-    /// let blueSet = ThemeColorSet.from(base: .blue)
-    /// print("Light variant is less saturated and lighter")
-    /// print("Dark variant is more saturated and darker")
+    /// // Near white, the lighter variant stops at the lightness limit.
+    /// let base = Color(hue: 0.6, saturation: 0.5, lightness: 0.95)
+    /// let variants = ThemeColorSet.from(base: base)
+    /// print(variants.light.hexValue() ?? "Unavailable") // #FFFFFFFF
     /// ```
     ///
     /// - Parameter base: The base color to generate variants from
@@ -348,29 +342,18 @@ public struct ThemeColorSet: Equatable, Hashable, Sendable {
 /// linked to a specific type of message or state.
 ///
 /// Example usage:
+/// <!-- swift-example: status-view -->
 /// ```swift
-/// let statusColors = StatusColorSet(
-///     success: .green,
-///     warning: .yellow,
-///     error: .red
-/// )
-///
-/// // Use in SwiftUI
 /// struct StatusMessage: View {
-///     let message: String
+///     enum Status { case success, warning, error }
 ///     let status: Status
 ///     let colors: StatusColorSet
 ///
 ///     var body: some View {
-///         Text(message)
-///             .foregroundColor(statusColor)
-///     }
-///
-///     var statusColor: Color {
 ///         switch status {
-///         case .success: return colors.success
-///         case .warning: return colors.warning
-///         case .error: return colors.error
+///         case .success: Text("Saved").foregroundColor(colors.success)
+///         case .warning: Text("Low storage").foregroundColor(colors.warning)
+///         case .error: Text("Save failed").foregroundColor(colors.error)
 ///         }
 ///     }
 /// }
@@ -403,12 +386,14 @@ public struct StatusColorSet: Equatable, Hashable, Sendable {
     /// Creates a new status color set.
     ///
     /// Example:
+    /// <!-- swift-example: status-colors -->
     /// ```swift
     /// let statusColors = StatusColorSet(
     ///     success: .green,
-    ///     warning: .yellow,
+    ///     warning: Color(red: 0.5, green: 0.25, blue: 0),
     ///     error: .red
     /// )
+    /// print(statusColors.warning.accessibilityResult(against: .white, targetLevel: .AA).status)
     /// ```
     ///
     /// - Parameters:

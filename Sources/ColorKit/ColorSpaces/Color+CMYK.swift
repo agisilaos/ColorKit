@@ -25,35 +25,8 @@ import SwiftUI
 /// - Yellow: Yellow ink amount (0-100%, normalized to 0.0-1.0)
 /// - Key (Black): Black ink amount (0-100%, normalized to 0.0-1.0)
 ///
-/// CMYK is essential for:
-/// - Print design and production
-/// - Color separations
-/// - Professional printing workflows
-/// - Print preview and soft proofing
-///
-/// Example usage:
-/// ```swift
-/// // Create a color from CMYK values
-/// let color = Color(
-///     cyan: 1.0,    // 100% cyan
-///     magenta: 0.0, // 0% magenta
-///     yellow: 0.0,  // 0% yellow
-///     key: 0.0      // 0% black
-/// )
-///
-/// // Get CMYK components
-/// if let cmyk = color.cmykComponents() {
-///     print("Cyan: \(cmyk.cyan * 100)%")
-///     print("Magenta: \(cmyk.magenta * 100)%")
-///     print("Yellow: \(cmyk.yellow * 100)%")
-///     print("Black: \(cmyk.key * 100)%")
-/// }
-///
-/// // Get string representation
-/// if let cmykStr = color.cmykString() {
-///     print(cmykStr)  // "cmyk(100%, 0%, 0%, 0%)"
-/// }
-/// ```
+/// ColorKit uses an arithmetic sRGB approximation. For print production or soft
+/// proofing, use a color-managed workflow with the target printer profile.
 public extension Color {
     /// Returns the CMYK (Cyan, Magenta, Yellow, Key/Black) components of the color.
     ///
@@ -69,26 +42,14 @@ public extension Color {
     /// This is an arithmetic CMYK approximation, not a printer-profile conversion.
     ///
     /// Example:
+    /// <!-- swift-example: cmyk-components -->
     /// ```swift
-    /// let color = Color.blue
+    /// let color = Color(.sRGB, red: 0.25, green: 0.5, blue: 1)
     /// if let cmyk = color.cmykComponents() {
-    ///     // Check if it's a pure process color
-    ///     if cmyk.key == 0 {
-    ///         print("Pure process color")
-    ///     }
-    ///
-    ///     // Calculate ink coverage
-    ///     let totalInk = cmyk.cyan + cmyk.magenta +
-    ///                    cmyk.yellow + cmyk.key
-    ///     print("Total ink coverage: \(totalInk * 100)%")
-    ///
-    ///     // Create a richer black
-    ///     let richBlack = Color(
-    ///         cyan: 0.6,
-    ///         magenta: 0.5,
-    ///         yellow: 0.5,
-    ///         key: 1.0
-    ///     )
+    ///     let total = cmyk.cyan + cmyk.magenta + cmyk.yellow + cmyk.key
+    ///     print("Sum of channel percentages", total * 100)
+    /// } else {
+    ///     print("CMYK unavailable")
     /// }
     /// ```
     ///
@@ -124,6 +85,7 @@ public extension Color {
     /// 3. Creates a new color in the sRGB color space
     ///
     /// Example:
+    /// <!-- swift-example: cmyk-init -->
     /// ```swift
     /// // Create process colors
     /// let processCyan = Color(
@@ -133,8 +95,8 @@ public extension Color {
     ///     key: 0.0
     /// )
     ///
-    /// // Create rich black (better for printing)
-    /// let richBlack = Color(
+    /// // A key of 1 produces black regardless of the other channels.
+    /// let black = Color(
     ///     cyan: 0.6,
     ///     magenta: 0.5,
     ///     yellow: 0.5,
@@ -148,6 +110,33 @@ public extension Color {
     ///     yellow: 0.3,
     ///     key: 0.1
     /// )
+    /// for sample in [processCyan, black, muted] { print(sample.hexValue() ?? "Unavailable") }
+    /// ```
+    ///
+    /// Read back the CMYK approximation after conversion to sRGB.
+    ///
+    /// <!-- swift-example: cmyk-roundtrip -->
+    /// ```swift
+    /// // Create a color from CMYK values
+    /// let color = Color(
+    ///     cyan: 1.0,    // 100% cyan
+    ///     magenta: 0.0, // 0% magenta
+    ///     yellow: 0.0,  // 0% yellow
+    ///     key: 0.0      // 0% black
+    /// )
+    ///
+    /// // Read the screen approximation back as normalized channels.
+    /// if let cmyk = color.cmykComponents() {
+    ///     print("Cyan: \(cmyk.cyan * 100)%")
+    ///     print("Magenta: \(cmyk.magenta * 100)%")
+    ///     print("Yellow: \(cmyk.yellow * 100)%")
+    ///     print("Black: \(cmyk.key * 100)%")
+    /// }
+    ///
+    /// // The string uses whole percentages.
+    /// if let cmykStr = color.cmykString() {
+    ///     print(cmykStr)  // "cmyk(100%, 0%, 0%, 0%)"
+    /// }
     /// ```
     ///
     /// - Parameters:
@@ -179,6 +168,7 @@ public extension Color {
     /// - Debugging print-related color issues
     ///
     /// Example:
+    /// <!-- swift-example: cmyk-string -->
     /// ```swift
     /// // Create and display process colors
     /// let processColors = [
@@ -188,13 +178,8 @@ public extension Color {
     /// ]
     ///
     /// processColors.forEach { color in
-    ///     print(color.cmykString() ?? "unknown")
+    ///     print(color.cmykString() ?? "CMYK unavailable")
     /// }
-    ///
-    /// // Print specifications
-    /// let brandColor = Color(cyan: 0.85, magenta: 0.21,
-    ///                       yellow: 0, key: 0)
-    /// print("Brand color spec: \(brandColor.cmykString() ?? "N/A")")
     /// ```
     ///
     /// - Returns: A string in the format "cmyk(c%, m%, y%, k%)" representing

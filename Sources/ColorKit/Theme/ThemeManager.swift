@@ -34,6 +34,7 @@ import SwiftUI
 /// main actor. Call from `@MainActor` code or use `await` from another actor.
 ///
 /// Example usage:
+/// <!-- swift-example: manager-lifecycle -->
 /// ```swift
 /// // Access the shared instance
 /// let manager = ThemeManager.shared
@@ -47,10 +48,11 @@ import SwiftUI
 ///     background: .white,
 ///     text: .black
 /// )
-/// manager.register(theme: customTheme)
-///
-/// // Switch themes
-/// manager.switchToTheme(named: "Custom")
+/// if manager.register(theme: customTheme) {
+///     manager.switchToTheme(named: customTheme.name)
+/// } else {
+///     print("A theme already uses this name")
+/// }
 ///
 /// // Use in SwiftUI
 /// struct ThemedView: View {
@@ -72,9 +74,13 @@ public class ThemeManager: ObservableObject {
     /// `MainActor`, including instances passed to other code.
     ///
     /// Example:
+    /// <!-- swift-example: shared-manager -->
     /// ```swift
-    /// let manager = ThemeManager.shared
-    /// print("Current theme: \(manager.currentTheme.name)")
+    /// @MainActor
+    /// func selectedThemeName() -> String {
+    ///     ThemeManager.shared.currentTheme.name
+    /// }
+    /// print(selectedThemeName()) // A snapshot of the global selection.
     /// ```
     public static let shared = ThemeManager()
 
@@ -87,13 +93,17 @@ public class ThemeManager: ObservableObject {
     /// `colorTheme` environment, where descendants can override it with `applyTheme(_:)`.
     ///
     /// Example:
+    /// <!-- swift-example: current-theme -->
     /// ```swift
     /// struct ThemeAwareView: View {
-    ///     @ObservedObject var themeManager = ThemeManager.shared
+    ///     @ObservedObject var themeManager: ThemeManager
     ///
     ///     var body: some View {
-    ///         Text("Current theme: \(themeManager.currentTheme.name)")
+    ///         Text("Manager selection: \(themeManager.currentTheme.name)")
     ///     }
+    /// }
+    /// func currentSelection() -> some View {
+    ///     ThemeAwareView(themeManager: .shared)
     /// }
     /// ```
     @Published public private(set) var currentTheme: ColorTheme
@@ -107,10 +117,12 @@ public class ThemeManager: ObservableObject {
     /// change or publish the list.
     ///
     /// Example:
+    /// <!-- swift-example: available-themes -->
     /// ```swift
     /// let manager = ThemeManager.shared
     /// for theme in manager.availableThemes {
-    ///     print("Available theme: \(theme.name)")
+    ///     let selected = theme.name == manager.currentTheme.name
+    ///     print(theme.name, selected ? "Selected" : "Available")
     /// }
     /// ```
     @Published public private(set) var availableThemes: [ColorTheme] = []
@@ -153,7 +165,9 @@ public class ThemeManager: ObservableObject {
     /// with the same name already exists, the registration will fail.
     ///
     /// Example:
+    /// <!-- swift-example: register-theme -->
     /// ```swift
+    /// let manager = ThemeManager.shared
     /// let customTheme = ColorTheme(
     ///     name: "Custom",
     ///     primary: .blue,
@@ -164,7 +178,7 @@ public class ThemeManager: ObservableObject {
     /// )
     ///
     /// if manager.register(theme: customTheme) {
-    ///     print("Theme registered successfully")
+    ///     print("Registered. The current selection is unchanged.")
     /// } else {
     ///     print("Theme with this name already exists")
     /// }
@@ -190,15 +204,17 @@ public class ThemeManager: ObservableObject {
     /// If no matching theme is found, the current theme remains unchanged.
     ///
     /// Example:
+    /// <!-- swift-example: switch-named -->
     /// ```swift
-    /// // Switch to a specific theme
+    /// let manager = ThemeManager.shared
+    /// // A missing name leaves the current selection unchanged.
     /// if manager.switchToTheme(named: "Dark Mode") {
     ///     print("Theme switched successfully")
     /// } else {
     ///     print("Theme not found")
     /// }
     ///
-    /// // Switch between light and dark themes
+    /// // Use the registered names for the built-in themes.
     /// let isDarkMode = true
     /// manager.switchToTheme(named: isDarkMode ? "Default Dark" : "Default Light")
     /// ```
@@ -223,7 +239,9 @@ public class ThemeManager: ObservableObject {
     /// the current theme remains unchanged.
     ///
     /// Example:
+    /// <!-- swift-example: switch-theme -->
     /// ```swift
+    /// let manager = ThemeManager.shared
     /// let theme = ColorTheme(
     ///     name: "Custom",
     ///     primary: .blue,
@@ -233,10 +251,11 @@ public class ThemeManager: ObservableObject {
     ///     text: .black
     /// )
     ///
-    /// // Register and switch to the theme
-    /// manager.register(theme: theme)
-    /// if manager.switchTo(theme: theme) {
+    /// // Selection uses the registered name. Avoid activating a different theme on collision.
+    /// if manager.register(theme: theme), manager.switchTo(theme: theme) {
     ///     print("Theme activated")
+    /// } else {
+    ///     print("Could not register and select this theme")
     /// }
     /// ```
     ///

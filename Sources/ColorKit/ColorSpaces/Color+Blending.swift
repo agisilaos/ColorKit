@@ -33,24 +33,6 @@ import SwiftUI
 /// - Cached results for better performance
 /// - Blend alpha scales the effect; base alpha is preserved
 /// - Photoshop-style blend modes
-///
-/// Example usage:
-/// ```swift
-/// let background = Color.blue
-/// let foreground = Color.red
-///
-/// // Simple blending
-/// let overlaid = background.overlay(with: foreground)
-///
-/// // Partial strength blend
-/// let subtle = background.multiply(with: foreground, amount: 0.5)
-///
-/// // Complex effects
-/// let effect = background
-///     .screen(with: .yellow, amount: 0.7)
-///     .overlay(with: .purple.opacity(0.3))
-///     .softLight(with: .gray)
-/// ```
 public extension Color {
     /// Blends this color with another color using a specific blending mode.
     ///
@@ -72,9 +54,10 @@ public extension Color {
     /// - Blend strength control
     ///
     /// Example:
+    /// <!-- swift-example: blend-modes -->
     /// ```swift
-    /// let base = Color.blue
-    /// let blend = Color.red
+    /// let base = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let blend = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
     ///
     /// // Full strength multiply blend
     /// let result1 = base.blended(
@@ -88,6 +71,28 @@ public extension Color {
     ///     mode: .overlay,
     ///     amount: 0.5
     /// )
+    /// print(result1.hexValue() ?? "Unavailable", result2.hexValue() ?? "Unavailable")
+    /// ```
+    ///
+    /// Chain blend operations by using each result as the next base.
+    ///
+    /// <!-- swift-example: blend-chain -->
+    /// ```swift
+    /// let background = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let foreground = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
+    ///
+    /// // Simple blending
+    /// let overlaid = background.overlay(with: foreground)
+    ///
+    /// // Partial strength blend
+    /// let subtle = background.multiply(with: foreground, amount: 0.5)
+    ///
+    /// // Complex effects
+    /// let effect = background
+    ///     .screen(with: Color(white: 0.75), amount: 0.7)
+    ///     .overlay(with: Color(white: 0.5, opacity: 0.3))
+    ///     .softLight(with: Color(white: 0.25))
+    /// for sample in [overlaid, subtle, effect] { print(sample.hexValue() ?? "Hex unavailable") }
     /// ```
     ///
     /// - Parameters:
@@ -153,18 +158,20 @@ public extension Color {
     /// Uses the legacy clamping, fallback, and caching behavior of ``blended(with:mode:amount:)``.
     ///
     /// Example:
+    /// <!-- swift-example: normal -->
     /// ```swift
     /// let base = Color(.sRGB, red: 0, green: 0, blue: 1)
     /// let blend = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 0.5)
     ///
-    /// // Full strength blend
+    /// // Half of the blend color contributes at full strength.
     /// let result1 = base.normal(with: blend)
     ///
-    /// // Partial blend
+    /// // At 70% strength, the effective contribution is 35%.
     /// let result2 = base.normal(
     ///     with: blend,
     ///     amount: 0.7
     /// )
+    /// print(result1.hexValue() ?? "Unavailable", result2.hexValue() ?? "Unavailable")
     /// ```
     ///
     /// - Parameters:
@@ -181,15 +188,14 @@ public extension Color {
     /// White has no effect, and black results in black.
     ///
     /// Example:
+    /// <!-- swift-example: multiply -->
     /// ```swift
-    /// let background = Color.blue
-    /// let shadow = Color.black
+    /// let background = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let shadow = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
     ///
-    /// // Create a shadow effect
-    /// let darkened = background.multiply(
-    ///     with: shadow,
-    ///     amount: 0.5
-    /// )
+    /// // Scale each channel by the shadow.
+    /// let darkened = background.multiply(with: shadow, amount: 0.5)
+    /// print(darkened.hexValue() ?? "Hex unavailable") // #38508FFF
     /// ```
     ///
     /// - Parameters:
@@ -207,15 +213,14 @@ public extension Color {
     /// white results in white.
     ///
     /// Example:
+    /// <!-- swift-example: screen -->
     /// ```swift
-    /// let background = Color.blue
-    /// let highlight = Color.white
+    /// let background = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let highlight = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
     ///
-    /// // Create a highlight effect
-    /// let lightened = background.screen(
-    ///     with: highlight,
-    ///     amount: 0.7
-    /// )
+    /// // Screen lifts the darker channels.
+    /// let lightened = background.screen(with: highlight, amount: 0.5)
+    /// print(lightened.hexValue() ?? "Hex unavailable") // #878FCFFF
     /// ```
     ///
     /// - Parameters:
@@ -233,15 +238,14 @@ public extension Color {
     /// preserving highlights and shadows.
     ///
     /// Example:
+    /// <!-- swift-example: overlay -->
     /// ```swift
-    /// let photo = Color.gray
-    /// let contrast = Color.white
+    /// let photo = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let contrast = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
     ///
-    /// // Enhance contrast
-    /// let enhanced = photo.overlay(
-    ///     with: contrast,
-    ///     amount: 0.3
-    /// )
+    /// // Overlay branches on the base channel.
+    /// let enhanced = photo.overlay(with: contrast, amount: 0.5)
+    /// print(enhanced.hexValue() ?? "Hex unavailable") // #5060BFFF
     /// ```
     ///
     /// - Parameters:
@@ -258,15 +262,14 @@ public extension Color {
     /// keeping whichever is darker. White has no effect.
     ///
     /// Example:
+    /// <!-- swift-example: darken -->
     /// ```swift
-    /// let image = Color.blue
-    /// let shadow = Color.black
+    /// let image = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let shadow = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
     ///
-    /// // Add shadows
-    /// let darkened = image.darken(
-    ///     with: shadow,
-    ///     amount: 0.6
-    /// )
+    /// // Keep the smaller value in each channel.
+    /// let darkened = image.darken(with: shadow, amount: 0.5)
+    /// print(darkened.hexValue() ?? "Hex unavailable") // #40609FFF
     /// ```
     ///
     /// - Parameters:
@@ -283,15 +286,14 @@ public extension Color {
     /// keeping whichever is lighter. Black has no effect.
     ///
     /// Example:
+    /// <!-- swift-example: lighten -->
     /// ```swift
-    /// let image = Color.blue
-    /// let highlight = Color.white
+    /// let image = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let highlight = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
     ///
-    /// // Add highlights
-    /// let lightened = image.lighten(
-    ///     with: highlight,
-    ///     amount: 0.4
-    /// )
+    /// // Keep the larger value in each channel.
+    /// let lightened = image.lighten(with: highlight, amount: 0.5)
+    /// print(lightened.hexValue() ?? "Hex unavailable") // #8080BFFF
     /// ```
     ///
     /// - Parameters:
@@ -310,15 +312,14 @@ public extension Color {
     /// A zero base channel remains zero even when the blend channel is one.
     ///
     /// Example:
+    /// <!-- swift-example: dodge -->
     /// ```swift
-    /// let photo = Color.gray
+    /// let photo = Color(.sRGB, red: 0, green: 0.5, blue: 0.75)
     /// let light = Color.white
     ///
-    /// // Brighten highlights
-    /// let dodged = photo.colorDodge(
-    ///     with: light,
-    ///     amount: 0.5
-    /// )
+    /// // A zero base channel stays zero even with white.
+    /// let dodged = photo.colorDodge(with: light, amount: 0.5)
+    /// print(dodged.hexValue() ?? "Hex unavailable") // #00BFDFFF
     /// ```
     ///
     /// - Parameters:
@@ -337,15 +338,14 @@ public extension Color {
     /// A base channel of one remains one even when the blend channel is zero.
     ///
     /// Example:
+    /// <!-- swift-example: burn -->
     /// ```swift
-    /// let photo = Color.gray
+    /// let photo = Color(.sRGB, red: 0.25, green: 0.5, blue: 1)
     /// let dark = Color.black
     ///
-    /// // Deepen shadows
-    /// let burned = photo.colorBurn(
-    ///     with: dark,
-    ///     amount: 0.6
-    /// )
+    /// // A full base channel stays full even with black.
+    /// let burned = photo.colorBurn(with: dark, amount: 0.5)
+    /// print(burned.hexValue() ?? "Hex unavailable") // #2040FFFF
     /// ```
     ///
     /// - Parameters:
@@ -363,15 +363,14 @@ public extension Color {
     /// The effect is similar to shining a harsh spotlight on the base color.
     ///
     /// Example:
+    /// <!-- swift-example: hard-light -->
     /// ```swift
-    /// let image = Color.blue
-    /// let light = Color.white
+    /// let image = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let light = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
     ///
-    /// // Add harsh lighting
-    /// let lit = image.hardLight(
-    ///     with: light,
-    ///     amount: 0.7
-    /// )
+    /// // Hard light branches on the lighting color.
+    /// let lit = image.hardLight(with: light, amount: 0.5)
+    /// print(lit.hexValue() ?? "Hex unavailable") // #7060BFFF
     /// ```
     ///
     /// - Parameters:
@@ -389,15 +388,14 @@ public extension Color {
     /// It's useful for gentle lighting adjustments.
     ///
     /// Example:
+    /// <!-- swift-example: soft-light -->
     /// ```swift
-    /// let image = Color.blue
+    /// let image = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
     /// let light = Color.white
     ///
-    /// // Add soft lighting
-    /// let lit = image.softLight(
-    ///     with: light,
-    ///     amount: 0.4
-    /// )
+    /// // Soft light lifts midtones more gently than hard light.
+    /// let lit = image.softLight(with: light, amount: 0.5)
+    /// print(lit.hexValue() ?? "Hex unavailable") // #609ACEFF
     /// ```
     ///
     /// - Parameters:
@@ -415,15 +413,14 @@ public extension Color {
     /// while blending with black has no effect.
     ///
     /// Example:
+    /// <!-- swift-example: difference -->
     /// ```swift
-    /// let color1 = Color.blue
-    /// let color2 = Color.red
+    /// let color1 = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let color2 = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
     ///
-    /// // Create abstract effect
-    /// let diff = color1.difference(
-    ///     with: color2,
-    ///     amount: 0.8
-    /// )
+    /// // Take the absolute channel differences.
+    /// let diff = color1.difference(with: color2, amount: 0.5)
+    /// print(diff.hexValue() ?? "Hex unavailable") // #606080FF
     /// ```
     ///
     /// - Parameters:
@@ -441,15 +438,14 @@ public extension Color {
     /// with black has no effect.
     ///
     /// Example:
+    /// <!-- swift-example: exclusion -->
     /// ```swift
-    /// let color1 = Color.blue
-    /// let color2 = Color.red
+    /// let color1 = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let color2 = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
     ///
-    /// // Create subtle effect
-    /// let excluded = color1.exclusion(
-    ///     with: color2,
-    ///     amount: 0.5
-    /// )
+    /// // Exclusion produces a softer inversion than difference.
+    /// let excluded = color1.exclusion(with: color2, amount: 0.5)
+    /// print(excluded.hexValue() ?? "Hex unavailable") // #70809FFF
     /// ```
     ///
     /// - Parameters:
@@ -488,29 +484,15 @@ public typealias ColorBlendMode = BlendMode
 /// - `exclusion`: Similar to difference but lower contrast
 ///
 /// Example usage:
+/// <!-- swift-example: blend-list -->
 /// ```swift
-/// let background = Color.blue
-/// let foreground = Color.red
+/// let background = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+/// let foreground = Color(.sRGB, red: 0.75, green: 0.25, blue: 0.5)
 ///
-/// // Using with blended method
-/// let result = background.blended(
-///     with: foreground,
-///     mode: .overlay
-/// )
-///
-/// // Creating effects
-/// let effects = [
-///     ColorBlendMode.multiply,
-///     ColorBlendMode.screen,
-///     ColorBlendMode.overlay
-/// ]
-///
-/// effects.forEach { mode in
-///     let blended = background.blended(
-///         with: foreground,
-///         mode: mode
-///     )
-///     // Use blended color
+/// let effects: [ColorBlendMode] = [.multiply, .screen, .overlay]
+/// let swatches = effects.map { background.blended(with: foreground, mode: $0) }
+/// for (mode, swatch) in zip(effects, swatches) {
+///     print(mode, swatch.hexValue() ?? "Hex unavailable")
 /// }
 /// ```
 public enum BlendMode {

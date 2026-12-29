@@ -155,8 +155,9 @@ public enum ColorKit {
         /// in the context where they will be used.
         ///
         /// Example:
+        /// <!-- swift-example: inspector-palette -->
         /// ```swift
-        /// let brandColor = Color.blue
+        /// let brandColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
         /// let palette = ColorKit.ColorInspector.generateAccessiblePalette(
         ///     from: brandColor,
         ///     targetLevel: .AAA,
@@ -164,10 +165,11 @@ public enum ColorKit {
         ///     includeBlackAndWhite: true
         /// )
         ///
-        /// // Use in SwiftUI
-        /// ForEach(palette, id: \.self) { color in
-        ///     Rectangle()
-        ///         .fill(color)
+        /// // A palette can contain repeated colors. Identify each swatch by position.
+        /// func swatches() -> some View {
+        ///     ForEach(palette.indices, id: \.self) { index in
+        ///         Rectangle().fill(palette[index]).frame(height: 50)
+        ///     }
         /// }
         /// ```
         ///
@@ -204,17 +206,19 @@ public enum ColorKit {
         /// level and should be checked in their intended context.
         ///
         /// Example:
+        /// <!-- swift-example: inspector-theme -->
         /// ```swift
-        /// let brandColor = Color.blue
+        /// let brandColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
         /// let theme = ColorKit.ColorInspector.generateAccessibleTheme(
         ///     from: brandColor,
         ///     name: "Ocean",
         ///     targetLevel: .AAA
         /// )
         ///
-        /// // Apply theme
-        /// ContentView()
-        ///     .applyTheme(theme)
+        /// // Supply the local theme to a view that reads its text role.
+        /// func heading() -> some View {
+        ///     Text("Ocean").themedColor(.text).applyTheme(theme)
+        /// }
         /// ```
         ///
         /// - Parameters:

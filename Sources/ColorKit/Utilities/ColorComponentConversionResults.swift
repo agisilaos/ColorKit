@@ -122,11 +122,18 @@ public extension Color {
     /// represent an out-of-gamut color. Signed extended-sRGB decoding and exact LAB constants
     /// can yield different XYZ/LAB coordinates from legacy accessors, which remain unchanged.
     ///
+    /// <!-- swift-example: component-availability -->
     /// ```swift
     /// let color = Color(.displayP3, red: 1, green: 0, blue: 0)
     /// let conversions = color.componentConversionResults()
-    /// if case .success(let lab) = conversions.lab { print(lab.lightness) }
-    /// if case .failure(let issue) = conversions.hex { print(issue) }
+    /// switch conversions.lab {
+    /// case .success(let lab): print("D65 lightness", lab.lightness)
+    /// case .failure(let issue): print(issue)
+    /// }
+    /// switch conversions.hex {
+    /// case .success(let hex): print(hex)
+    /// case .failure(let issue): print(issue) // P3 red is outside sRGB.
+    /// }
     /// ```
     ///
     /// - Returns: Seven independent results, with a shared issue when fixed resolution fails.

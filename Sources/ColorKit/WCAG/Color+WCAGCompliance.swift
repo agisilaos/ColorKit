@@ -24,24 +24,6 @@ import SwiftUI
 /// - Suggesting accessible color alternatives
 ///
 /// For new callers, prefer `accessibilityResult(against:targetLevel:)` and inspect `meetsTarget`.
-/// Legacy candidate examples:
-/// ```swift
-/// let textColor = Color.blue
-/// let backgroundColor = Color.white
-///
-/// // Check contrast ratio
-/// let ratio = textColor.wcagContrastRatio(with: backgroundColor)
-/// print("Contrast ratio: \(ratio):1")
-///
-/// // Check compliance
-/// let compliance = textColor.wcagCompliance(with: backgroundColor)
-/// if compliance.passesAA {
-///     print("Safe for normal text")
-/// }
-///
-/// // Get a legacy color candidate
-/// let accessibleColor = backgroundColor.suggestedColor(for: .AA)
-/// ```
 public extension Color {
     /// Returns appearance-resolved sRGBA components with a zero-tuple compatibility fallback.
     ///
@@ -52,8 +34,10 @@ public extension Color {
     /// transparent black. The tuple carries no indication of conversion success.
     ///
     /// Example:
+    /// <!-- swift-example: rgba -->
     /// ```swift
-    /// let color = Color.blue
+    /// let color = Color(.sRGB, red: 0.25, green: 0.5, blue: 1, opacity: 0.5)
+    /// // A zero tuple alone cannot distinguish failure from transparent black.
     /// let components = color.rgbaComponents()
     /// print("Red: \(components.red)")
     /// print("Green: \(components.green)")
@@ -76,8 +60,10 @@ public extension Color {
     /// 2. Apply luminance coefficients (0.2126R + 0.7152G + 0.0722B)
     ///
     /// Example:
+    /// <!-- swift-example: wcag-luminance -->
     /// ```swift
-    /// let color = Color.blue
+    /// let color = Color(.sRGB, red: 1, green: 0, blue: 0)
+    /// // This legacy calculation ignores opacity.
     /// let luminance = color.wcagRelativeLuminance()
     /// print("Relative luminance: \(luminance)")
     /// ```
@@ -112,11 +98,14 @@ public extension Color {
     /// The ratio ranges from 1:1 (no contrast) to 21:1 (black on white).
     ///
     /// Example:
+    /// <!-- swift-example: wcag-ratio -->
     /// ```swift
-    /// let textColor = Color.blue
-    /// let backgroundColor = Color.white
-    /// let ratio = textColor.wcagContrastRatio(with: backgroundColor)
-    /// print("Contrast ratio: \(ratio):1")
+    /// let textColor = Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 0.5)
+    /// let background = Color.white
+    /// let legacy = textColor.wcagContrastRatio(with: background)
+    /// print(legacy) // 1.0 is a fallback for translucent input.
+    /// let composited = textColor.contrastResult(with: background)
+    /// print(composited)
     /// ```
     ///
     /// Both colors must be opaque. A translucent color's contrast depends on what shows
@@ -174,16 +163,41 @@ public extension Color {
     /// - Level AAA (large text)
     ///
     /// Example:
+    /// <!-- swift-example: compliance -->
     /// ```swift
-    /// let textColor = Color.blue
+    /// let textColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
     /// let backgroundColor = Color.white
     /// let compliance = textColor.wcagCompliance(with: backgroundColor)
     ///
     /// if compliance.passesAA {
-    ///     print("Safe for body text")
+    ///     print("Meets AA contrast for normal text")
     /// } else if compliance.passesAALarge {
-    ///     print("Safe for headlines only")
+    ///     print("Meets AA contrast only for qualifying large text")
+    /// } else {
+    ///     print("Below both AA thresholds")
     /// }
+    /// ```
+    ///
+    /// Check a suggested replacement independently of the original pair.
+    ///
+    /// <!-- swift-example: wcag-overview -->
+    /// ```swift
+    /// let textColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let backgroundColor = Color.white
+    ///
+    /// // Check contrast ratio
+    /// let ratio = textColor.wcagContrastRatio(with: backgroundColor)
+    /// print("Contrast ratio: \(ratio):1")
+    ///
+    /// // Check compliance
+    /// let compliance = textColor.wcagCompliance(with: backgroundColor)
+    /// if compliance.passesAA {
+    ///     print("Meets AA contrast for normal text")
+    /// }
+    ///
+    /// // Get a legacy color candidate
+    /// let candidate = backgroundColor.suggestedColor(for: .AA)
+    /// print(candidate.accessibilityResult(against: backgroundColor, targetLevel: .AA).status)
     /// ```
     ///
     /// - Parameter color: The color to check compliance against
@@ -208,12 +222,13 @@ public extension Color {
     /// ``accessibleContrastingColorResult(for:)`` and inspect `meetsTarget` before use.
     ///
     /// Example:
+    /// <!-- swift-example: suggested-color -->
     /// ```swift
-    /// let backgroundColor = Color.blue
+    /// let backgroundColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
     /// let textColor = backgroundColor.suggestedColor(for: .AA)
-    /// Text("Candidate text")
-    ///     .foregroundColor(textColor)
-    ///     .background(backgroundColor)
+    /// // Check this heuristic before using its suggestion.
+    /// let result = textColor.accessibilityResult(against: backgroundColor, targetLevel: .AA)
+    /// print(result.status)
     /// ```
     ///
     /// - Parameter level: The requested WCAG level, retained for compatibility and ignored.

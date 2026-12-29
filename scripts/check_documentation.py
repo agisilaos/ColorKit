@@ -30,6 +30,157 @@ EXAMPLES = {
     "PERFORMANCE_IMPROVEMENTS.md": {"cache", "benchmark"},
     "MIGRATION.md": {"cvd", "enhancement-budget", "enhancement-references", "comparison"},
 }
+# Compile each public symbol example in isolation. Optional Swift expressions verify
+# the actual snippet's outputs. Keep shared manager mutations compile-only.
+SYMBOL_EXAMPLES = {
+    "Sources/ColorKit/AdaptiveColorModifier.swift": {
+        "adaptive-color": None,
+        "high-contrast-color": None,
+    },
+    "Sources/ColorKit/Color+Adaptive.swift": {
+        "relative-luminance": 'abs(luminance - 0.7152) < 0.0001',
+        "dark-color": 'ink == .white',
+        "contrast-ratio": 'ratio > 4 && ratio < 4.5',
+        "adjusted-color": None,
+    },
+    "Sources/ColorKit/Color+Gradient.swift": {
+        "gradient-family": '[colors, complementary, analogous].allSatisfy { $0.count == 10 }',
+        "linear": 'gradient.count == 10',
+        "complementary": 'gradient.count == 10',
+        "analogous": 'gradient.count == 10',
+        "triadic": 'gradient.count == 19',
+        "monochromatic": 'gradient.count == 8',
+        "split-complementary": 'gradient.count == 22',
+        "tetradic": 'gradient.count == 21',
+        "interpolation": 'abs((interpolated.hslComponents()?.hue ?? -1) - 0.683333) < 0.001',
+        "gradient-spaces": 'midpoints.prefix(2).compactMap { $0.hexValue() } == ["#800080FF", "#FF00FFFF"]',
+    },
+    "Sources/ColorKit/ColorKit.swift": {
+        "inspector-palette": 'palette.first == brandColor && Array(palette.dropFirst().prefix(2)) == [.black, .white]',
+        "inspector-theme": 'theme.name == "Ocean" && theme.primary.base == brandColor',
+    },
+    "Sources/ColorKit/ColorSpaces/Color+Blending.swift": {
+        "blend-chain": 'overlaid.hexValue() == "#6040BFFF" && subtle != effect',
+        "blend-modes": 'result1.hexValue() == "#302060FF" && result2.hexValue() == "#5060BFFF"',
+        "normal": 'result1.hexValue() == "#800080FF" && result2.hexValue() == "#5900A6FF"',
+        "multiply": 'darkened.hexValue() == "#38508FFF"',
+        "screen": 'lightened.hexValue() == "#878FCFFF"',
+        "overlay": 'enhanced.hexValue() == "#5060BFFF"',
+        "darken": 'darkened.hexValue() == "#40609FFF"',
+        "lighten": 'lightened.hexValue() == "#8080BFFF"',
+        "dodge": 'dodged.hexValue() == "#00BFDFFF"',
+        "burn": 'burned.hexValue() == "#2040FFFF"',
+        "hard-light": 'lit.hexValue() == "#7060BFFF"',
+        "soft-light": 'lit.hexValue() == "#609ACEFF"',
+        "difference": 'diff.hexValue() == "#606080FF"',
+        "exclusion": 'excluded.hexValue() == "#70809FFF"',
+        "blend-list": 'swatches.compactMap { $0.hexValue() } == ["#302060FF", "#CF9FDFFF", "#6040BFFF"]',
+    },
+    "Sources/ColorKit/ColorSpaces/Color+CMYK.swift": {
+        "cmyk-roundtrip": 'color.cmykString() == "cmyk(100%, 0%, 0%, 0%)"',
+        "cmyk-components": 'color.cmykString() == "cmyk(75%, 50%, 0%, 0%)"',
+        "cmyk-init": 'processCyan.hexValue() == "#00FFFFFF" && black.hexValue() == "#000000FF"',
+        "cmyk-string": 'processColors.compactMap { $0.cmykString() } == ["cmyk(100%, 0%, 0%, 0%)", "cmyk(0%, 100%, 0%, 0%)", "cmyk(0%, 0%, 100%, 0%)"]',
+    },
+    "Sources/ColorKit/ColorSpaces/Color+HSL.swift": {
+        "hsl-roundtrip": 'abs((color.hslComponents()?.hue ?? -1) - 0.6) < 0.001',
+        "hsl-components": 'abs((color.hslComponents()?.saturation ?? -1) - 0.5) < 0.001',
+        "hsl-init": 'gray.hexValue() == "#808080FF" && pastelBlue != deepPurple',
+        "hsl-string": 'color.hslString() == "hsl(120, 50%, 75%)"',
+    },
+    "Sources/ColorKit/ColorSpaces/Color+Hex.swift": {
+        "hex-roundtrip": 'blue?.hexString() == "#0000FFFF" && translucentRed?.hexString() == "#FF000080"',
+        "hex-init": 'inputs.map { Color(hex: $0) != nil } == [true, true, true, true, false]',
+        "hex-value": 'color.hexValue() == "#0000FFFF"',
+        "hex-string": 'colors.map { $0.hexString() } == ["#000000FF", nil]',
+        "hex-components": 'color.hexComponents()?.alpha == "80"',
+    },
+    "Sources/ColorKit/ColorSpaces/Color+LAB.swift": {
+        "lab-roundtrip": 'abs((color.labComponents()?.L ?? -1) - 50) < 0.01',
+        "lab-components": 'abs((color.labComponents()?.b ?? 0) + 10) < 0.01',
+        "lab-init": '(color.labComponents()?.a ?? 0) > 0 && (darkBlue.labComponents()?.b ?? 0) < 0',
+        "lab-string": 'label == "lab(50.0, 30.0, -20.0)"',
+    },
+    "Sources/ColorKit/Theme/ColorTheme.swift": {
+        "theme-roles": 'oceanTheme.text.base == .black && oceanTheme.background.base == .white',
+        "theme-explicit": 'theme.text.base.accessibilityResult(against: theme.background.base, targetLevel: .AAA).meetsTarget',
+        "theme-automatic": '(lightPrimary.hslComponents()?.lightness ?? 0) > 0.5 && (darkPrimary.hslComponents()?.lightness ?? 1) < 0.5',
+        "variant-sets": 'blueSet.base == autoSet.base && blueSet.dark.hexValue() != nil',
+        "explicit-variants": 'primaryColors.dark.hexString() == "#002060FF"',
+        "generated-variants": 'variants.light.hexValue() == "#FFFFFFFF"',
+        "status-view": None,
+        "status-colors": 'statusColors.warning.accessibilityResult(against: .white, targetLevel: .AA).meetsTarget',
+    },
+    "Sources/ColorKit/Theme/ThemeManager.swift": {
+        "manager-lifecycle": None,
+        "shared-manager": None,
+        "current-theme": None,
+        "available-themes": None,
+        "register-theme": None,
+        "switch-named": None,
+        "switch-theme": None,
+    },
+    "Sources/ColorKit/Utilities/ColorComparison.swift": {
+        "compare-colors": '{ if case .available(let d) = comparison { return abs(d.perceptualDifference - 100) < 0.01 }; return false }()',
+    },
+    "Sources/ColorKit/Utilities/ColorComponentConversionResults.swift": {
+        "component-availability": 'conversions.hex == .failure(.outOfSRGBGamut) && (try? conversions.lab.get()) != nil',
+    },
+    "Sources/ColorKit/Utilities/ColorSpaceConverter.swift": {
+        "converter-lab": 'abs(lab.l - 53.24) < 0.01 && abs(lab.a - 80.09) < 0.01',
+        "aggregate-components": 'abs(components.xyz.y - 100) < 0.01 && abs(components.lab.l - 100) < 0.01',
+    },
+    "Sources/ColorKit/WCAG/AccessibilityEnhancer.swift": {
+        "strategy": 'AdjustmentStrategy.allCases.allSatisfy { !$0.description.isEmpty }',
+        "enhancer": 'result.isWithinPerceptualDistanceBudget == true && result.targetLevel == .AA',
+        "enhancement-config": 'result.maximumPerceptualDistance == 25 && result.isWithinPerceptualDistanceBudget == true',
+        "legacy-enhance": 'assessment.contrastRatio != nil',
+        "legacy-variants": '!variants.isEmpty && variants.count <= 3 && passing.allSatisfy { ($0.contrastResult(with: backgroundColor).ratio ?? 0) >= 4.5 }',
+    },
+    "Sources/ColorKit/WCAG/AccessiblePaletteGenerator.swift": {
+        "generator": 'palette.first == seedColor && theme.primary.base == seedColor',
+        "palette-config": 'config.minimumContrastRatio == 7',
+        "palette-size": 'palette.count == 3 && palette[1] == .black && palette[2] == .white',
+        "generator-config": 'entries.first?.status == .bestEffort && entries.allSatisfy { $0.targetLevel == .AAA }',
+        "generate-palette": 'palette.first == seedColor && Array(palette.dropFirst().prefix(2)) == [.black, .white]',
+        "generate-theme": 'abs((pair.ratio ?? 0) - 21) < 0.001',
+    },
+    "Sources/ColorKit/WCAG/Color+AccessiblePalette.swift": {
+        "palette-shortcuts": 'theme.name == "Brand Theme" && palette.first == theme.primary.base',
+        "custom-palette": 'palette.first == brandColor && Array(palette.dropFirst().prefix(2)) == [.black, .white]',
+        "brand-theme": 'heading.status == .bestEffort && heading.contrastRatio != nil',
+        "contrasting-color": 'assessment.status == .bestEffort && textColor == .black',
+    },
+    "Sources/ColorKit/WCAG/Color+WCAGCompliance.swift": {
+        "wcag-overview": 'ratio == compliance.contrastRatio && !compliance.passesAA && compliance.passesAALarge',
+        "rgba": 'abs(components.alpha - 0.5) < 0.001 && abs(components.red - 0.25) < 0.001',
+        "wcag-luminance": 'abs(luminance - 0.2126) < 0.0001',
+        "wcag-ratio": 'legacy == 1 && abs((composited.ratio ?? 0) - 3.97665) < 0.001',
+        "compliance": 'compliance.passesAALarge && !compliance.passesAA',
+        "suggested-color": 'result.status == .bestEffort && textColor == .white',
+    },
+    "Sources/ColorKit/WCAG/ColorContrastResult.swift": {
+        "strict-luminance": 'abs((luminance ?? 0) - 0.0722) < 0.0001',
+        "contrast-result": 'contrast.ratio == nil',
+    },
+    "Sources/ColorKit/WCAG/WCAGColorSuggestions.swift": {
+        "suggestions": '!passing.isEmpty && passing.first != textColor',
+        "suggestion-target": '!candidates.isEmpty && candidates.allSatisfy { ($0.contrastResult(with: .white).ratio ?? 0) >= 7 }',
+        "suggestion-strategies": '!preservingHue.isEmpty && !fallback.isEmpty && preservingHue != fallback',
+    },
+    "Sources/ColorKit/WCAG/WCAGComplianceResult.swift": {
+        "compliance-result": 'result.highestLevel == .AALarge',
+        "passing-levels": 'Set(result.passes) == [.AALarge, .AA, .AAALarge]',
+    },
+    "Sources/ColorKit/WCAG/WCAGContrastLevel.swift": {
+        "contrast-levels": 'largeTextRatio == 3 && WCAGContrastLevel.AA.minimumRatio == 4.5',
+        "minimum-ratio": '!passes',
+        "level-description": 'WCAGContrastLevel.allCases.allSatisfy { !$0.description.isEmpty && $0.minimumRatio >= 3 }',
+    },
+}
+for relative, examples in SYMBOL_EXAMPLES.items():
+    EXAMPLES.setdefault(relative, set()).update(examples)
+
 MARKER = re.compile(r"<!-- swift-example: ([a-z0-9-]+) -->")
 # Postconditions use the actual usage-guide variables, not copied implementations.
 # Renaming a variable requires updating its check; removing a result cannot pass silently.
@@ -217,6 +368,14 @@ def example_source(path, index, line, code, checks=""):
             f"#sourceLocation()\n{checks}\n}}\n")
 
 
+def symbol_check(path, name):
+    """Append a postcondition only for the specified source file and example."""
+    condition = SYMBOL_EXAMPLES.get(str(path.relative_to(ROOT)), {}).get(name)
+    if condition is None:
+        return ""
+    return f'checkExample({condition}, "{path.name} / {name} result")'
+
+
 def check(derived_data):
     sources = []
     for relative, expected in EXAMPLES.items():
@@ -245,10 +404,12 @@ def check(derived_data):
             source.write_text(example_source(path, index, line, code))
             files.append(source)
             checks = ""
-            if path.name in ("Usage.md", "Usage.es-ES.md"):
+            if path.suffix == ".swift":
+                checks = symbol_check(path, name)
+                if path == ROOT / "Sources/ColorKit/ColorKit.swift" and name in INTRODUCTORY_CHECKS:
+                    checks = INTRODUCTORY_CHECKS[name]
+            elif path.name in ("Usage.md", "Usage.es-ES.md"):
                 checks = README_CHECKS.get(name, "")
-            elif path == ROOT / "Sources/ColorKit/ColorKit.swift":
-                checks = INTRODUCTORY_CHECKS.get(name, "")
             elif path.parent == ROOT / "docs/recipes":
                 checks = RECIPE_CHECKS.get(name, "")
             elif name == "global-theme-lookup":
@@ -262,16 +423,18 @@ checkExample(colors.saved == light.text.base, "Stored global lookup retains its 
 checkExample(colors.fresh == dark.text.base, "A fresh global lookup reads the new selection")
 checkExample(colors.saved != colors.fresh, "Exercise distinct theme colors")
 """
-            elif name == "palette-replay":
+            elif path.name == "Accessibility-article.md" and name == "palette-replay":
                 checks = PALETTE_REPLAY_CHECKS
             if checks:
                 runtime = scratch / f"runtime_{index}.swift"
                 runtime.write_text(example_source(path, index, line, code, checks))
                 runtime_files.append(runtime)
-                if name == "palette-replay":
+                if path.name == "Accessibility-article.md" and name == "palette-replay":
                     replay_runtime = (runtime, f"example_{index}()")
                 runtime_calls.append(f'print("Checking {path.name}: {name}"); example_{index}()')
-        run(*compiler, "-typecheck", "-I", modules, *files)
+        # Keep each snippet in its own file but avoid one frontend invocation per file.
+        batch_compiler = [*compiler, "-whole-module-optimization"]
+        run(*batch_compiler, "-typecheck", "-I", modules, *files)
         print(f"Compiled {len(files)} public examples (including both README languages).", flush=True)
         entry = scratch / "run_examples.swift"
         entry.write_text(
@@ -286,7 +449,7 @@ checkExample(colors.saved != colors.fresh, "Exercise distinct theme colors")
         executable = scratch / "check-example-results"
         # Xcode's package object can carry coverage instrumentation. Link its runtime
         # explicitly and keep the standalone executable's profile in the scratch directory.
-        run(*compiler, "-profile-generate", "-parse-as-library", "-I", modules, *runtime_files, entry,
+        run(*batch_compiler, "-profile-generate", "-parse-as-library", "-I", modules, *runtime_files, entry,
             modules / "ColorKit.o", "-o", executable)
         run("env", f"LLVM_PROFILE_FILE={scratch / 'examples.profraw'}", executable)
         print(f"Verified results of {len(runtime_files)} actual public examples.", flush=True)

@@ -24,19 +24,19 @@
 /// - Large: For large text (18pt and above)
 ///
 /// Example usage:
+/// <!-- swift-example: contrast-levels -->
 /// ```swift
 /// // Check if colors meet AA standard
-/// let textColor = Color.blue
+/// let textColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
 /// let backgroundColor = Color.white
-/// let ratio = textColor.contrastRatio(with: backgroundColor)
-///
-/// if ratio >= WCAGContrastLevel.AA.minimumRatio {
-///     print("Meets AA standard")
+/// if let ratio = textColor.contrastResult(with: backgroundColor).ratio,
+///    ratio >= WCAGContrastLevel.AA.minimumRatio {
+///     print("Meets AA contrast for normal text")
 /// }
 ///
 /// // Get required ratio for large text
 /// let largeTextRatio = WCAGContrastLevel.AALarge.minimumRatio
-/// print("Need \(largeTextRatio):1 contrast for large text")
+/// print("Need \(largeTextRatio):1 for AA contrast on qualifying large text")
 /// ```
 public enum WCAGContrastLevel: String, CaseIterable, Identifiable, Sendable {
     /// Level AA for large text (18pt or 14pt bold and above).
@@ -70,9 +70,13 @@ public enum WCAGContrastLevel: String, CaseIterable, Identifiable, Sendable {
     /// - 7.0:1 for AAA
     ///
     /// Example:
+    /// <!-- swift-example: minimum-ratio -->
     /// ```swift
+    /// // Compare the unrounded measurement even when the display rounds to 4.50.
+    /// let ratio = 4.499
     /// let level = WCAGContrastLevel.AA
-    /// print("Minimum ratio: \(level.minimumRatio):1")
+    /// let passes = ratio >= level.minimumRatio
+    /// print(passes) // false
     /// ```
     public var minimumRatio: Double {
         switch self {
@@ -93,9 +97,12 @@ public enum WCAGContrastLevel: String, CaseIterable, Identifiable, Sendable {
     /// including whether it applies to normal or large text.
     ///
     /// Example:
+    /// <!-- swift-example: level-description -->
     /// ```swift
-    /// let level = WCAGContrastLevel.AALarge
-    /// print(level.description) // "AA level for large text (18pt+)"
+    /// // Include the numeric target alongside the built-in label.
+    /// for level in WCAGContrastLevel.allCases {
+    ///     print(level.description, level.minimumRatio)
+    /// }
     /// ```
     public var description: String {
         switch self {

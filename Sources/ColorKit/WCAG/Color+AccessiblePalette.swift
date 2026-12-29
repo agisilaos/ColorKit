@@ -28,24 +28,6 @@ import SwiftUI
 /// - Finding the stronger black-or-white contrasting endpoint
 ///
 /// For new callers, prefer `AccessiblePaletteGenerator.generateAssessedPalette(from:against:)`.
-/// Legacy candidate examples:
-/// ```swift
-/// let brandColor = Color.blue
-///
-/// // Generate palette candidates
-/// let palette = brandColor.generateAccessiblePalette(
-///     targetLevel: .AA,
-///     paletteSize: 5
-/// )
-///
-/// // Create a theme candidate
-/// let theme = brandColor.generateAccessibleTheme(
-///     name: "Brand Theme"
-/// )
-///
-/// // Find a contrasting color
-/// let textColor = brandColor.accessibleContrastingColor()
-/// ```
 public extension Color {
     /// Generates palette candidates based on this color.
     ///
@@ -56,8 +38,9 @@ public extension Color {
     /// pairwise certified. Validate combinations in the context where they will be used.
     ///
     /// Example:
+    /// <!-- swift-example: custom-palette -->
     /// ```swift
-    /// let brandColor = Color.blue
+    /// let brandColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
     ///
     /// // Generate a palette with custom settings
     /// let palette = brandColor.generateAccessiblePalette(
@@ -66,11 +49,34 @@ public extension Color {
     ///     includeBlackAndWhite: true
     /// )
     ///
-    /// // Use in SwiftUI
-    /// ForEach(palette, id: \.self) { color in
-    ///     Rectangle()
-    ///         .fill(color)
-    ///         .frame(height: 50)
+    /// // A palette can contain repeated colors. Identify each swatch by position.
+    /// func swatches() -> some View {
+    ///     ForEach(palette.indices, id: \.self) { index in
+    ///         Rectangle().fill(palette[index]).frame(height: 50)
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// Assess the generated colors against a theme background before choosing a foreground.
+    ///
+    /// <!-- swift-example: palette-shortcuts -->
+    /// ```swift
+    /// let brandColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    ///
+    /// // Generate palette candidates
+    /// let palette = brandColor.generateAccessiblePalette(
+    ///     targetLevel: .AA,
+    ///     paletteSize: 5
+    /// )
+    ///
+    /// // Create a theme candidate
+    /// let theme = brandColor.generateAccessibleTheme(
+    ///     name: "Brand Theme"
+    /// )
+    ///
+    /// // Assess each candidate against the actual theme background.
+    /// for color in palette {
+    ///     print(color.accessibilityResult(against: theme.background.base, targetLevel: .AA).status)
     /// }
     /// ```
     ///
@@ -106,8 +112,9 @@ public extension Color {
     /// - Text
     ///
     /// Example:
+    /// <!-- swift-example: brand-theme -->
     /// ```swift
-    /// let brandColor = Color.blue
+    /// let brandColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
     ///
     /// // Create a theme targeting AAA contrast
     /// let theme = brandColor.generateAccessibleTheme(
@@ -115,10 +122,10 @@ public extension Color {
     ///     targetLevel: .AAA
     /// )
     ///
-    /// // Use in SwiftUI
-    /// Text("Heading")
-    ///     .foregroundColor(theme.text.base)
-    ///     .background(theme.background.base)
+    /// let heading = theme.primary.base.accessibilityResult(
+    ///     against: theme.background.base, targetLevel: .AAA
+    /// )
+    /// print(heading.status) // This primary color falls short despite the theme name.
     /// ```
     ///
     /// - Parameters:
@@ -152,18 +159,17 @@ public extension Color {
     /// unattainable. Color resolution follows the existing WCAG calculation.
     ///
     /// Example:
+    /// <!-- swift-example: contrasting-color -->
     /// ```swift
-    /// let backgroundColor = Color.blue
+    /// let backgroundColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
     ///
     /// // Get a contrasting color for text
     /// let textColor = backgroundColor.accessibleContrastingColor(
     ///     for: .AAA  // Requested level does not change selection
     /// )
     ///
-    /// // Use in SwiftUI
-    /// Text("Candidate text")
-    ///     .foregroundColor(textColor)
-    ///     .background(backgroundColor)
+    /// let assessment = textColor.accessibilityResult(against: backgroundColor, targetLevel: .AAA)
+    /// print(assessment.status) // Even the stronger endpoint can miss AAA.
     /// ```
     ///
     /// - Parameter level: The desired WCAG level (default: .AA), retained for API

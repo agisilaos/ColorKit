@@ -32,24 +32,6 @@ import SwiftUI
 /// - L*: Lightness
 /// - a*: Green to red axis
 /// - b*: Blue to yellow axis
-///
-/// Example usage:
-/// ```swift
-/// // Create a color from LAB values
-/// let color = Color(L: 50, a: 30, b: -20)
-///
-/// // Get LAB components
-/// if let lab = color.labComponents() {
-///     print("L*: \(lab.L)")  // Lightness
-///     print("a*: \(lab.a)")  // Green-Red
-///     print("b*: \(lab.b)")  // Blue-Yellow
-/// }
-///
-/// // Get string representation
-/// if let labStr = color.labString() {
-///     print(labStr)  // "lab(50.0, 30.0, -20.0)"
-/// }
-/// ```
 public extension Color {
     /// Returns the LAB (L*, a*, b*) components of the color.
     ///
@@ -69,10 +51,11 @@ public extension Color {
     /// Results for cache-eligible colors are cached for subsequent calls.
     ///
     /// Example:
+    /// <!-- swift-example: lab-components -->
     /// ```swift
-    /// let color = Color.blue
+    /// let color = Color(L: 60, a: 10, b: -10)
     /// if let lab = color.labComponents() {
-    ///     // Use L* for lightness-based decisions
+    ///     // L* alone cannot establish text contrast.
     ///     if lab.L > 50 {
     ///         print("Light color")
     ///     }
@@ -83,6 +66,29 @@ public extension Color {
     ///         a: lab.a + 20,  // More red
     ///         b: lab.b
     ///     )
+    ///     print(redder.labString() ?? "LAB unavailable")
+    /// } else {
+    ///     print("LAB unavailable")
+    /// }
+    /// ```
+    ///
+    /// Inspect a round trip through sRGB using D65 coordinates.
+    ///
+    /// <!-- swift-example: lab-roundtrip -->
+    /// ```swift
+    /// // Create a color from LAB values
+    /// let color = Color(L: 50, a: 30, b: -20)
+    ///
+    /// // Recover D65 coordinates from the resulting sRGB color.
+    /// if let lab = color.labComponents() {
+    ///     print("L*: \(lab.L)")  // Lightness
+    ///     print("a*: \(lab.a)")  // Green-Red
+    ///     print("b*: \(lab.b)")  // Blue-Yellow
+    /// }
+    ///
+    /// // The display string rounds each coordinate to one decimal place.
+    /// if let labStr = color.labString() {
+    ///     print(labStr)  // "lab(50.0, 30.0, -20.0)"
     /// }
     /// ```
     ///
@@ -117,6 +123,7 @@ public extension Color {
     /// 4. Converts linear RGB to sRGB
     ///
     /// Example:
+    /// <!-- swift-example: lab-init -->
     /// ```swift
     /// // Create a light reddish color
     /// let color = Color(
@@ -131,6 +138,8 @@ public extension Color {
     ///     a: 0,   // Neutral on green-red axis
     ///     b: -40  // Towards blue
     /// )
+    /// // Gamut clipping can change the recovered coordinates.
+    /// for sample in [color, darkBlue] { print(sample.labString() ?? "LAB unavailable") }
     /// ```
     ///
     /// - Parameters:
@@ -185,18 +194,11 @@ public extension Color {
     /// useful for debugging, logging, or displaying color information.
     ///
     /// Example:
+    /// <!-- swift-example: lab-string -->
     /// ```swift
     /// let color = Color(L: 50, a: 30, b: -20)
-    /// if let labStr = color.labString() {
-    ///     print(labStr)  // Prints: "lab(50.0, 30.0, -20.0)"
-    /// }
-    ///
-    /// // Use for color debugging
-    /// Text("Sample")
-    ///     .foregroundColor(color)
-    ///     .onAppear {
-    ///         print("Text color: \(color.labString() ?? "unknown")")
-    ///     }
+    /// let label = color.labString() ?? "LAB unavailable"
+    /// print(label) // lab(50.0, 30.0, -20.0)
     /// ```
     ///
     /// - Returns: A string in the format "lab(L, a, b)" representing the color,

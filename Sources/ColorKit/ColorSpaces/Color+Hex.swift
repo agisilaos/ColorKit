@@ -30,26 +30,6 @@ import SwiftUI
 /// - Convert colors to hex strings
 /// - Access individual hex components
 /// - Support for opacity/alpha channel
-///
-/// Example usage:
-/// ```swift
-/// // Create colors from hex strings
-/// let blue = Color(hex: "#0000FF")
-/// let translucentRed = Color(hex: "#FF000080")
-///
-/// // Convert color to hex string
-/// if let hexString = Color.green.hexString() {
-///     print(hexString)  // "#00FF00FF"
-/// }
-///
-/// // Get individual hex components
-/// if let components = Color.purple.hexComponents() {
-///     print("Red: #\(components.red)")
-///     print("Green: #\(components.green)")
-///     print("Blue: #\(components.blue)")
-///     print("Alpha: #\(components.alpha)")
-/// }
-/// ```
 public extension Color {
     /// Creates a `Color` from a hexadecimal string.
     ///
@@ -63,18 +43,16 @@ public extension Color {
     /// 4. Creates a new color with the parsed values
     ///
     /// Example:
+    /// <!-- swift-example: hex-init -->
     /// ```swift
-    /// // RGB format (fully opaque)
-    /// let red = Color(hex: "#FF0000")
-    /// let green = Color(hex: "00FF00")  // # is optional
-    ///
-    /// // RGBA format (with alpha)
-    /// let translucentBlue = Color(hex: "#0000FF80")
-    /// let semiTransparentYellow = Color(hex: "FFFF0040")
-    ///
-    /// // Using in SwiftUI
-    /// Text("Colored Text")
-    ///     .foregroundColor(Color(hex: "#FF5500"))
+    /// let inputs = ["#FF0000", "00FF00", "#0000FF80", "FFFF0040", "#F00"]
+    /// for input in inputs {
+    ///     if let color = Color(hex: input) {
+    ///         print(input, color.hexString() ?? "Hex unavailable")
+    ///     } else {
+    ///         print("Invalid hex", input) // Three-digit shorthand is unsupported.
+    ///     }
+    /// }
     /// ```
     ///
     /// - Parameter hex: A hexadecimal string representation of the color.
@@ -117,22 +95,14 @@ public extension Color {
     /// return `nil`; values are not clipped or composited against a background.
     ///
     /// Example:
+    /// <!-- swift-example: hex-value -->
     /// ```swift
-    /// let color = Color.blue
+    /// let color = Color(.sRGB, red: 0, green: 0, blue: 1)
     /// if let hex = color.hexValue() {
-    ///     print(hex)  // "#0000FFFF"
+    ///     print("background-color: \(hex);") // background-color: #0000FFFF;
+    /// } else {
+    ///     print("Skip export until the color can be represented in sRGB.")
     /// }
-    ///
-    /// // Use for CSS-style colors
-    /// let style = """
-    ///     background-color: \(color.hexValue() ?? "#000000");
-    /// """
-    ///
-    /// // Store color preferences
-    /// UserDefaults.standard.set(
-    ///     color.hexValue(),
-    ///     forKey: "accentColor"
-    /// )
     /// ```
     ///
     /// - Returns: A hexadecimal string in the format `#RRGGBBAA` representing
@@ -148,15 +118,27 @@ public extension Color {
     /// convention with other color space conversions in ColorKit.
     ///
     /// Example:
+    /// <!-- swift-example: hex-string -->
     /// ```swift
-    /// let colors = [Color.red, Color.green, Color.blue]
+    /// let colors = [Color(white: 0), Color(.displayP3, red: 1, green: 0, blue: 0)]
     ///
-    /// // Print all color formats
+    /// // Handle each conversion independently. P3 red has no sRGB hex value.
     /// colors.forEach { color in
     ///     print("HSL: \(color.hslString() ?? "N/A")")
     ///     print("CMYK: \(color.cmykString() ?? "N/A")")
     ///     print("Hex: \(color.hexString() ?? "N/A")")
     /// }
+    /// ```
+    ///
+    /// Compare the normalized output of RGB and RGBA inputs.
+    ///
+    /// <!-- swift-example: hex-roundtrip -->
+    /// ```swift
+    /// // Six digits imply full opacity. Eight put alpha last.
+    /// let blue = Color(hex: "#0000FF")
+    /// let translucentRed = Color(hex: "#FF000080")
+    /// print(blue?.hexString() ?? "Unavailable") // #0000FFFF
+    /// print(translucentRed?.hexString() ?? "Unavailable") // #FF000080
     /// ```
     ///
     /// - Returns: A hexadecimal string in the format `#RRGGBBAA` representing
@@ -178,23 +160,15 @@ public extension Color {
     /// - Debugging color values
     ///
     /// Example:
+    /// <!-- swift-example: hex-components -->
     /// ```swift
-    /// let color = Color.purple
+    /// let color = Color(.sRGB, red: 1, green: 0, blue: 0, opacity: 0.5)
     /// if let hex = color.hexComponents() {
-    ///     // Print individual components
-    ///     print("R: #\(hex.red)")   // Red component
-    ///     print("G: #\(hex.green)") // Green component
-    ///     print("B: #\(hex.blue)")  // Blue component
-    ///     print("A: #\(hex.alpha)") // Alpha component
-    ///
-    ///     // Create custom format
     ///     let rgb = "#\(hex.red)\(hex.green)\(hex.blue)"
-    ///     print("RGB only: \(rgb)")
-    ///
-    ///     // Check if color is pure
-    ///     let isPureRed = hex.red == "FF" &&
-    ///                     hex.green == "00" &&
-    ///                     hex.blue == "00"
+    ///     print("RGB without opacity", rgb)
+    ///     print("Alpha byte", hex.alpha) // 80
+    /// } else {
+    ///     print("Hex components unavailable")
     /// }
     /// ```
     ///

@@ -9,8 +9,12 @@ public extension Color {
     /// calculates perceptual difference using CIEDE2000. If either input cannot be compared,
     /// the unavailable result reports issues for both inputs without fabricating measurements.
     ///
+    /// <!-- swift-example: compare-colors -->
     /// ```swift
-    /// switch firstColor.comparisonResult(with: secondColor) {
+    /// let firstColor = Color(white: 0)
+    /// let secondColor = Color(white: 1)
+    /// let comparison = firstColor.comparisonResult(with: secondColor)
+    /// switch comparison {
     /// case .available(let difference):
     ///     print(difference.perceptualDifference)
     /// case .unavailable(let issues):

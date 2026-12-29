@@ -52,10 +52,11 @@ public extension Color {
     /// no value rather than resolving a color whose components depend on context.
     ///
     /// Example:
+    /// <!-- swift-example: relative-luminance -->
     /// ```swift
-    /// let color = Color.blue
+    /// let color = Color(.sRGB, red: 0, green: 1, blue: 0)
     /// let luminance = color.relativeLuminance()
-    /// print("Relative luminance: \(luminance)") // Value between 0 and 1
+    /// print("Relative luminance: \(luminance)") // About 0.7152
     /// ```
     ///
     /// - Returns: A `CGFloat` representing the relative luminance, ranging from 0 (darkest)
@@ -75,17 +76,14 @@ public extension Color {
     /// the color's relative luminance value.
     ///
     /// Example:
+    /// <!-- swift-example: dark-color -->
     /// ```swift
-    /// let color = Color.purple
-    /// if color.isDarkColor() {
-    ///     // Use light text for contrast
-    ///     Text("Light Text")
-    ///         .foregroundColor(.white)
-    /// } else {
-    ///     // Use dark text for contrast
-    ///     Text("Dark Text")
-    ///         .foregroundColor(.black)
+    /// let background = Color(white: 0.2)
+    /// let ink: Color = background.isDarkColor() ? .white : .black
+    /// func preview() -> some View {
+    ///     Text("Preview").foregroundColor(ink).background(background)
     /// }
+    /// print(ink.accessibilityResult(against: background, targetLevel: .AAA).status)
     /// ```
     ///
     /// - Returns: `true` when white contrasts better than black against this color,
@@ -130,11 +128,13 @@ public extension Color {
     /// translucent foreground against an opaque background.
     ///
     /// Example:
+    /// <!-- swift-example: contrast-ratio -->
     /// ```swift
-    /// let textColor = Color.blue
-    /// let backgroundColor = Color.white
+    /// let textColor = Color(.sRGB, red: 0.25, green: 0.5, blue: 0.75)
+    /// let backgroundColor = Color(white: 1)
     /// let ratio = textColor.contrastRatio(with: backgroundColor)
     /// print("Contrast ratio: \(ratio):1")
+    /// // For translucent text, use textColor.contrastResult(with: backgroundColor).
     /// ```
     ///
     /// - Parameter other: The color to compare contrast against.
@@ -159,18 +159,22 @@ public extension Color {
     /// A NaN minimum retains the fallback behavior when foreground conversion succeeds.
     ///
     /// Example:
+    /// <!-- swift-example: adjusted-color -->
     /// ```swift
-    /// struct AccessibleText: View {
+    /// struct AdjustedText: View {
     ///     let textColor: Color
     ///     let backgroundColor: Color
     ///
     ///     var body: some View {
-    ///         Text("Accessible Text")
-    ///             .foregroundColor(textColor.adjustedForAccessibility(
-    ///                 with: backgroundColor,
-    ///                 minimumRatio: 4.5
-    ///             ))
-    ///             .background(backgroundColor)
+    ///         let candidate = textColor.adjustedForAccessibility(
+    ///             with: backgroundColor, minimumRatio: WCAGContrastLevel.AA.minimumRatio
+    ///         )
+    ///         let assessment = candidate.accessibilityResult(against: backgroundColor, targetLevel: .AA)
+    ///         if assessment.meetsTarget {
+    ///             Text("Sample").foregroundColor(candidate).background(backgroundColor)
+    ///         } else {
+    ///             Text("No verified AA color")
+    ///         }
     ///     }
     /// }
     /// ```

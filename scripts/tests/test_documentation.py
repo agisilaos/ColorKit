@@ -42,9 +42,18 @@ class DocumentationContract(unittest.TestCase):
 
     def test_introduction_has_compiler_and_behavior_coverage(self):
         relative = "Sources/ColorKit/ColorKit.swift"
-        self.assertEqual(DOCS.EXAMPLES[relative], {"introductory-contrast", "introductory-components"})
-        self.assertEqual(DOCS.EXAMPLES[relative], set(DOCS.INTRODUCTORY_CHECKS))
+        self.assertEqual(set(DOCS.INTRODUCTORY_CHECKS), {"introductory-contrast", "introductory-components"})
+        self.assertEqual(DOCS.EXAMPLES[relative], set(DOCS.INTRODUCTORY_CHECKS) | {"inspector-palette", "inspector-theme"})
         DOCS.extract_examples(DOCS.ROOT / relative, DOCS.EXAMPLES[relative])
+
+    def test_symbol_checks_use_the_published_example_and_preserve_compile_only_cases(self):
+        path = DOCS.ROOT / "Sources/ColorKit/ColorSpaces/Color+Blending.swift"
+        check = DOCS.symbol_check(path, "multiply")
+        self.assertIn("darkened.hexValue()", check)
+        self.assertIn("Color+Blending.swift / multiply", check)
+        manager = DOCS.ROOT / "Sources/ColorKit/Theme/ThemeManager.swift"
+        self.assertEqual(DOCS.symbol_check(manager, "register-theme"), "")
+        self.assertEqual(DOCS.symbol_check(DOCS.ROOT / "README.md", "multiply"), "")
 
     def test_missing_duplicate_unknown_empty_and_unclosed_examples_fail(self):
         valid = "<!-- swift-example: sample -->\n```swift\nlet value = 1\n```\n"
