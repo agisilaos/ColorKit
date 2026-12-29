@@ -11,7 +11,7 @@
 //  - Real-time color interpolation preview
 //  - Multiple interpolation modes (RGB, HSL, LAB)
 //  - Customizable animation duration and easing
-//  - Performance metrics and FPS monitoring
+//  - Performance metrics and timer sampling
 //
 //  License:
 //  MIT License. See LICENSE file for details.
@@ -28,6 +28,8 @@ public struct ColorAnimationPreview: View {
 
     // MARK: - State Properties
 
+    @Environment(\.accessibilityReduceMotion)
+    private var reduceMotion
     @State private var colors = ColorAnimationColors()
     @State private var animationDuration: Double = 1.0
     @State private var isAnimating = false
@@ -48,9 +50,9 @@ public struct ColorAnimationPreview: View {
 
         var description: String {
             switch self {
-            case .rgb: return "Linear RGB interpolation"
-            case .hsl: return "Perceptual HSL interpolation"
-            case .lab: return "Perceptually uniform LAB interpolation"
+            case .rgb: return "Animate to the original RGB color"
+            case .hsl: return "Animate to an HSL reconstruction of the end color"
+            case .lab: return "Animate to a LAB reconstruction of the end color"
             }
         }
     }
@@ -74,7 +76,7 @@ public struct ColorAnimationPreview: View {
                 // Animation Controls
                 controlsSection
 
-                // Performance Metrics
+                // Timer Metrics
                 if showPerformanceMetrics {
                     performanceSection
                 }
@@ -85,7 +87,11 @@ public struct ColorAnimationPreview: View {
             let animationState = $isAnimating
             monitor.start { animationState.wrappedValue }
         }
+        .onChange(of: reduceMotion) { enabled in
+            if enabled { resetAnimation() }
+        }
         .onDisappear {
+            resetAnimation()
             monitor.stop()
         }
     }
@@ -104,13 +110,13 @@ public struct ColorAnimationPreview: View {
                     Text("Start Color")
                         .font(.subheadline)
                     Button {
-                        randomizeColor(target: "start")
+                        randomizeColor(target: .start)
                     } label: {
                         Text("Randomize Start Color")
                             .frame(maxWidth: .infinity)
                             .padding(8)
                             .background(colors.start)
-                            .foregroundColor(.white)
+                            .foregroundColor(colors.start.isDarkColor() ? .white : .black)
                             .cornerRadius(8)
                     }
                     .buttonStyle(.plain)
@@ -120,13 +126,13 @@ public struct ColorAnimationPreview: View {
                     Text("End Color")
                         .font(.subheadline)
                     Button {
-                        randomizeColor(target: "end")
+                        randomizeColor(target: .end)
                     } label: {
                         Text("Randomize End Color")
                             .frame(maxWidth: .infinity)
                             .padding(8)
                             .background(colors.end)
-                            .foregroundColor(.white)
+                            .foregroundColor(colors.end.isDarkColor() ? .white : .black)
                             .cornerRadius(8)
                     }
                     .buttonStyle(.plain)
@@ -146,12 +152,9 @@ public struct ColorAnimationPreview: View {
             RoundedRectangle(cornerRadius: 15)
                 .fill(colors.current)
                 .frame(height: 200)
-                .overlay(
-                    Text(colors.current.hexString() ?? "#000000")
-                        .font(.system(.title2, design: .monospaced))
-                        .foregroundColor(.white)
-                        .shadow(radius: 2)
-                )
+            Text(colors.current.hexString() ?? "Hex unavailable")
+                .font(.system(.title2, design: .monospaced))
+                .applyTextSelection()
         }
         .padding()
         .background(Color.secondary.opacity(0.1))
@@ -163,7 +166,7 @@ public struct ColorAnimationPreview: View {
             Text("Animation Controls")
                 .font(.headline)
 
-            Picker("Interpolation Mode", selection: $selectedInterpolation) {
+            Picker("Destination Color", selection: $selectedInterpolation) {
                 ForEach(ColorInterpolation.allCases, id: \.self) { mode in
                     Text(mode.rawValue).tag(mode)
                 }
@@ -174,11 +177,16 @@ public struct ColorAnimationPreview: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
 
-            Slider(value: $animationDuration, in: 0.1...3.0) {
+            Text("Duration \(String(format: "%.1f", animationDuration)) s")
+            Slider(value: $animationDuration, in: 0.1...3.0, step: 0.1) {
                 Text("Duration: \(String(format: "%.1f", animationDuration))s")
             }
 
-            Toggle("Show Performance Metrics", isOn: $showPerformanceMetrics)
+            if reduceMotion {
+                Text("Reduce Motion is on. Repeating animation is paused.").font(.caption)
+            }
+
+            Toggle("Show Timer Metrics", isOn: $showPerformanceMetrics)
 
             Button(action: startAnimation) {
                 Label(isAnimating ? "Stop Animation" : "Start Animation",
@@ -190,6 +198,7 @@ public struct ColorAnimationPreview: View {
                 .cornerRadius(10)
             }
             .buttonStyle(.plain)
+            .disabled(reduceMotion)
         }
         .padding()
         .background(Color.secondary.opacity(0.1))
@@ -198,12 +207,12 @@ public struct ColorAnimationPreview: View {
 
     private var performanceSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Performance Metrics")
+            Text("Timer Metrics")
                 .font(.headline)
 
             HStack {
                 VStack(alignment: .leading) {
-                    Text("FPS")
+                    Text("Samples/sec")
                         .font(.subheadline)
                     Text(String(format: "%.1f", monitor.fps))
                         .font(.system(.title, design: .monospaced))
@@ -212,7 +221,7 @@ public struct ColorAnimationPreview: View {
                 Spacer()
 
                 VStack(alignment: .leading) {
-                    Text("Frame Count")
+                    Text("Timer samples")
                         .font(.subheadline)
                     Text("\(monitor.frameCount)")
                         .font(.system(.title, design: .monospaced))
@@ -226,6 +235,11 @@ public struct ColorAnimationPreview: View {
 
     // MARK: - Actions
 
+    private func resetAnimation() {
+        isAnimating = false
+        colors.current = colors.start
+    }
+
     private func startAnimation() {
         isAnimating.toggle()
         if isAnimating {
@@ -236,7 +250,7 @@ public struct ColorAnimationPreview: View {
             ) {
                 switch selectedInterpolation {
                 case .rgb:
-                    // Linear RGB interpolation
+                    // Animate to the original RGB color
                     colors.current = colors.end
                 case .hsl:
                     // HSL interpolation for more perceptually pleasing transitions
@@ -263,18 +277,21 @@ public struct ColorAnimationPreview: View {
 
     // MARK: - Helper Methods
 
+    private enum Endpoint { case start, end }
+
     /// Generates a random color.
     /// Note: This method is used in Previews because ColorPicker is not supported.
-    private func randomizeColor(target: String) {
+    private func randomizeColor(target: Endpoint) {
         let newColor = Color(
             red: Double.random(in: 0...1),
             green: Double.random(in: 0...1),
             blue: Double.random(in: 0...1)
         )
 
-        if target == "start" {
+        switch target {
+        case .start:
             colors.selectStart(newColor, isAnimating: isAnimating)
-        } else if target == "end" {
+        case .end:
             colors.end = newColor
         }
     }

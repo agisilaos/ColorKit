@@ -87,10 +87,17 @@ final class WCAGPreviewModifiersTests: XCTestCase {
         // Test identity matrix
         let identity = ColorEffect.identity
         XCTAssertEqual(identity.matrix.count, 20)
-        XCTAssertEqual(identity.matrix[0], 1) // First diagonal element should be 1
-        XCTAssertEqual(identity.matrix[5], 1) // Second diagonal element should be 1
-        XCTAssertEqual(identity.matrix[10], 1) // Third diagonal element should be 1
-        XCTAssertEqual(identity.matrix[15], 1) // Fourth diagonal element should be 1
+        // Each row has four channel weights plus a bias. Apply it to RGBA basis vectors and transparent black.
+        for channel in 0...4 {
+            var input = [CGFloat](repeating: 0, count: 5)
+            input[channel] = 1
+            input[4] = 1
+            for row in 0..<4 {
+                let weights = identity.matrix[(row * 5)..<(row * 5 + 5)]
+                let output = zip(weights, input).reduce(CGFloat.zero) { $0 + $1.0 * $1.1 }
+                XCTAssertEqual(output, input[row])
+            }
+        }
 
         // Test protanopia matrix
         let protanopia = ColorEffect.protanopia

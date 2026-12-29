@@ -50,11 +50,12 @@ public struct ThemePreview: View {
             ToolbarItem(placement: .primaryAction) {
                 Button(
                     action: { showCode.toggle() },
-                    label: { Label("Show Code", systemImage: "doc.plaintext") }
+                    label: { Label(showCode ? "Hide Code" : "Show Code", systemImage: "doc.plaintext") }
                 )
             }
         }
-        .preferredColorScheme(isDarkMode ? .dark : .light)
+        .background(Color.inspectorBackground)
+        .environment(\.colorScheme, isDarkMode ? .dark : .light)
     }
 
     // MARK: - View Components
@@ -185,6 +186,7 @@ public struct ThemePreview: View {
                             accent: accentColor
                         ) ?? "Code unavailable: choose colors that resolve to finite sRGB components.")
                             .font(.system(.body, design: .monospaced))
+                            .applyTextSelection()
                             .padding()
                             .background(Color.secondary.opacity(0.1))
                             .cornerRadius(8)

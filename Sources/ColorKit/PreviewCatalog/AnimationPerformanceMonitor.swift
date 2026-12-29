@@ -21,13 +21,15 @@ final class AnimationPerformanceMonitor: ObservableObject {
         frameCount = 0
         fps = 0
         lastFrameTime = now()
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] timer in
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] timer in
             guard let self else {
                 timer.invalidate()
                 return
             }
             self.enqueueTick(for: sessionID, isAnimating: isAnimating)
         }
+        self.timer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     func stop() {
@@ -47,7 +49,8 @@ final class AnimationPerformanceMonitor: ObservableObject {
             guard let self, self.sessionID == sessionID, isAnimating() else { return }
             self.frameCount += 1
             let currentTime = self.now()
-            self.fps = 1.0 / currentTime.timeIntervalSince(self.lastFrameTime)
+            let interval = currentTime.timeIntervalSince(self.lastFrameTime)
+            self.fps = interval > 0 && interval.isFinite ? 1 / interval : 0
             self.lastFrameTime = currentTime
         }
     }

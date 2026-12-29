@@ -68,6 +68,15 @@ public enum AdjustmentStrategy: String, CaseIterable, Identifiable, Sendable {
     /// Unique identifier for the strategy.
     public var id: String { rawValue }
 
+    var displayName: String {
+        switch self {
+        case .preserveHue: "Preserve hue"
+        case .preserveSaturation: "Preserve saturation"
+        case .preserveLightness: "Preserve lightness"
+        case .minimumChange: "Minimum change"
+        }
+    }
+
     /// A human-readable description of the adjustment strategy.
     ///
     /// This property provides a clear explanation of how the strategy

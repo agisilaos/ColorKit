@@ -245,9 +245,9 @@ private extension Color {
     ///                    increase brightness, negative values decrease it.
     /// - Returns: A new `Color` with adjusted brightness.
     func adjustBrightness(by amount: CGFloat) -> Color {
-        guard amount != 0 else { return self }
-        guard let hsl = self.hslComponents(),
-              let rgba = AppearanceResolvedSRGBA.resolve(self) else { return self }
+        guard amount.isFinite, amount != 0 else { return self }
+        guard let rgba = AppearanceResolvedSRGBA.resolve(self) else { return self }
+        let hsl = SRGBColorConversion.boundedHSL(rgba)
         let newLightness = min(1, max(0, hsl.lightness + amount))
         return Color(hue: hsl.hue, saturation: hsl.saturation, lightness: newLightness)
             .opacity(rgba.alpha)

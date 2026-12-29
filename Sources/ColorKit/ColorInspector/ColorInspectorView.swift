@@ -55,7 +55,7 @@ public struct ColorInspectorView: View {
                     Text("Color Inspector")
                         .font(.headline)
 
-                    Text(presentation.hexValue ?? "#??????")
+                    Text(presentation.hexValue ?? "Hex unavailable")
                         .font(.system(.body, design: .monospaced))
                         .applyTextSelection()
                 }
@@ -90,32 +90,22 @@ public struct ColorInspectorView: View {
                 Divider()
 
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Contrast")
+                    Text("Contrast (ignores opacity)")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
 
-                    HStack {
-                        Text(presentation.contrast.ratioText)
-                            .font(.system(.body, design: .monospaced))
-                            .applyTextSelection()
+                    Text(presentation.contrast.ratioText)
+                        .font(.system(.body, design: .monospaced))
+                        .applyTextSelection()
 
-                        Spacer()
-
-                        // WCAG compliance indicators
-                        if let contrastRatio = presentation.contrast.ratio {
-                            HStack(spacing: 4) {
-                                WCAGComplianceBadge(level: "AA", isLargeText: true, passes: contrastRatio >= 3.0)
-                                WCAGComplianceBadge(level: "AA", isLargeText: false, passes: contrastRatio >= 4.5)
-                                WCAGComplianceBadge(level: "AAA", isLargeText: true, passes: contrastRatio >= 4.5)
-                                WCAGComplianceBadge(level: "AAA", isLargeText: false, passes: contrastRatio >= 7.0)
-                            }
-                        }
+                    if let ratio = presentation.contrast.ratio {
+                        ContrastBadges(ratio: ratio)
                     }
                 }
             }
         }
         .padding()
-        .background(backgroundColorView)
+        .background(Color.inspectorBackground)
         .cornerRadius(12)
         .shadow(radius: 2)
     }
@@ -123,36 +113,20 @@ public struct ColorInspectorView: View {
     var presentation: ColorInspectorPresentation {
         ColorInspectorPresentation(color: color, backgroundColor: backgroundColor, showContrastInfo: showContrastInfo)
     }
+}
 
-    private var backgroundColorView: some View {
+extension Color {
+    static var inspectorBackground: Color {
         #if canImport(UIKit)
-        return Color(UIColor.systemBackground)
+        Color(UIColor.systemBackground)
         #elseif canImport(AppKit)
-        return Color(NSColor.windowBackgroundColor)
+        Color(NSColor.windowBackgroundColor)
         #else
-        return Color.white
+        Color.white
         #endif
     }
 }
 
-/// A small badge showing WCAG compliance status
-private struct WCAGComplianceBadge: View {
-    let level: String
-    let isLargeText: Bool
-    let passes: Bool
-
-    var body: some View {
-        Text("\(level)\(isLargeText ? "+" : "")")
-            .font(.system(size: 10, weight: .bold))
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .background(passes ? Color.green : Color.red)
-            .foregroundColor(.white)
-            .cornerRadius(4)
-    }
-}
-
-// Extension to handle text selection availability
 extension View {
     @ViewBuilder
     func applyTextSelection() -> some View {

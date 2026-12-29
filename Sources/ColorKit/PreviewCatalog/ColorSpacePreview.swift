@@ -20,10 +20,8 @@ public struct ColorSpacePreview: View {
 
     // MARK: - State
 
-    @State private var selectedColor = Color.blue
-    @State private var showColorPicker = false
+    @State private var selectedColor = Color(.sRGB, red: 0, green: 0.4, blue: 1)
     @State private var selectedColorSpace = ColorSpace.rgb
-    @State private var copiedValue: String?
 
     // MARK: - Properties
 
@@ -39,18 +37,15 @@ public struct ColorSpacePreview: View {
                 colorSpaceSelection
 
                 // Color Components
-                colorComponentsSection
+                let components = selectedColor.componentConversionResults()
+                colorComponentsSection(components)
 
                 // Color Values
-                colorValuesSection
+                colorValuesSection(components)
             }
             .padding()
         }
         .navigationTitle("Color Spaces")
-        .sheet(isPresented: $showColorPicker) {
-            ColorPicker("Select Color", selection: $selectedColor)
-                .padding()
-        }
     }
 
     // MARK: - View Components
@@ -60,13 +55,8 @@ public struct ColorSpacePreview: View {
                 .fill(selectedColor)
                 .frame(height: 100)
                 .shadow(radius: 2)
-                .onTapGesture {
-                    showColorPicker = true
-                }
-
-            Text("Tap to change color")
-                .font(.caption)
-                .foregroundColor(.secondary)
+                .accessibilityHidden(true)
+            ColorPicker("Select color", selection: $selectedColor)
         }
     }
 
@@ -84,48 +74,69 @@ public struct ColorSpacePreview: View {
         }
     }
 
-    private var colorComponentsSection: some View {
+    private func colorComponentsSection(_ components: ColorComponentConversionResults) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Components")
-                .font(.headline)
-
-            let components = selectedColor.colorSpaceComponents()
-
+            Text("Components").font(.headline)
             switch selectedColorSpace {
             case .rgb:
-                ColorComponentRow(label: "Red", value: components.rgb.red)
-                ColorComponentRow(label: "Green", value: components.rgb.green)
-                ColorComponentRow(label: "Blue", value: components.rgb.blue)
+                componentRows(components.srgba) { rgba in
+                    ColorComponentRow(label: "Red", value: rgba.red)
+                    ColorComponentRow(label: "Green", value: rgba.green)
+                    ColorComponentRow(label: "Blue", value: rgba.blue)
+                    ColorComponentRow(label: "Alpha", value: rgba.alpha)
+                }
             case .hsl:
-                ColorComponentRow.hue(components.hsl.hue)
-                ColorComponentRow(label: "Saturation", value: components.hsl.saturation, isPercentage: true)
-                ColorComponentRow(label: "Lightness", value: components.hsl.lightness, isPercentage: true)
+                componentRows(components.hsl) { hsl in
+                    ColorComponentRow.hue(hsl.hue)
+                    ColorComponentRow(label: "Saturation", value: hsl.saturation, isPercentage: true)
+                    ColorComponentRow(label: "Lightness", value: hsl.lightness, isPercentage: true)
+                }
             case .lab:
-                ColorComponentRow(label: "L*", value: components.lab.l)
-                ColorComponentRow(label: "a*", value: components.lab.a)
-                ColorComponentRow(label: "b*", value: components.lab.b)
+                componentRows(components.lab) { lab in
+                    ColorComponentRow(label: "L*", value: lab.lightness, bounded: false)
+                    ColorComponentRow(label: "a*", value: lab.a, bounded: false)
+                    ColorComponentRow(label: "b*", value: lab.b, bounded: false)
+                }
             case .xyz:
-                ColorComponentRow(label: "X", value: components.xyz.x)
-                ColorComponentRow(label: "Y", value: components.xyz.y)
-                ColorComponentRow(label: "Z", value: components.xyz.z)
+                componentRows(components.xyz) { xyz in
+                    ColorComponentRow(label: "X", value: xyz.x, bounded: false)
+                    ColorComponentRow(label: "Y", value: xyz.y, bounded: false)
+                    ColorComponentRow(label: "Z", value: xyz.z, bounded: false)
+                }
             }
         }
     }
 
-    private var colorValuesSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Color Values")
-                .font(.headline)
+    @ViewBuilder
+    private func componentRows<Value, Rows: View>(
+        _ result: Result<Value, ColorConversionIssue>,
+        @ViewBuilder content: (Value) -> Rows
+    ) -> some View {
+        switch result {
+        case .success(let value): content(value)
+        case .failure(let issue): Text(ComponentConversionRow.explanation(for: issue))
+        }
+    }
 
-            if let hex = selectedColor.hexValue() {
+    private func colorValuesSection(_ components: ColorComponentConversionResults) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Color Values").font(.headline)
+            if case .success(let hex) = components.hex {
                 CopyableValueRow(label: "HEX", value: hex)
             }
-
-            let components = selectedColor.colorSpaceComponents()
-            CopyableValueRow(label: "RGB", value: String(format: "R: %.2f, G: %.2f, B: %.2f", components.rgb.red, components.rgb.green, components.rgb.blue))
-            CopyableValueRow(label: "HSL", value: String(format: "H: %.0f°, S: %.0f%%, L: %.0f%%", components.hsl.hue * 360, components.hsl.saturation * 100, components.hsl.lightness * 100))
-            CopyableValueRow(label: "LAB", value: String(format: "L: %.2f, a: %.2f, b: %.2f", components.lab.l, components.lab.a, components.lab.b))
-            CopyableValueRow(label: "XYZ", value: String(format: "X: %.2f, Y: %.2f, Z: %.2f", components.xyz.x, components.xyz.y, components.xyz.z))
+            if case .success(let rgb) = components.srgba {
+                CopyableValueRow(label: "RGB", value: String(format: "R: %.2f, G: %.2f, B: %.2f", rgb.red, rgb.green, rgb.blue))
+                CopyableValueRow(label: "Alpha", value: String(format: "%.2f", rgb.alpha))
+            }
+            if case .success(let hsl) = components.hsl {
+                CopyableValueRow(label: "HSL", value: String(format: "H: %.0f°, S: %.0f%%, L: %.0f%%", hsl.hue * 360, hsl.saturation * 100, hsl.lightness * 100))
+            }
+            if case .success(let lab) = components.lab {
+                CopyableValueRow(label: "LAB", value: String(format: "L: %.2f, a: %.2f, b: %.2f", lab.lightness, lab.a, lab.b))
+            }
+            if case .success(let xyz) = components.xyz {
+                CopyableValueRow(label: "XYZ", value: String(format: "X: %.2f, Y: %.2f, Z: %.2f", xyz.x, xyz.y, xyz.z))
+            }
         }
     }
 }
@@ -149,6 +160,7 @@ struct ColorComponentRow: View {
     var suffix: String = ""
     var isPercentage: Bool = false
     var displayScale: Double = 1
+    var bounded = true
 
     static func hue(_ turns: Double) -> Self {
         Self(label: "Hue", value: turns, suffix: "°", displayScale: 360)
@@ -159,13 +171,18 @@ struct ColorComponentRow: View {
             Text(label)
                 .frame(width: 100, alignment: .leading)
 
-            Slider(value: .constant(value), in: 0...1)
-                .disabled(true)
+            if bounded && (0...1).contains(value) {
+                ProgressView(value: value)
+            } else {
+                Spacer()
+            }
 
             Text(formattedValue)
                 .font(.system(.body, design: .monospaced))
-                .frame(width: 60, alignment: .trailing)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(label))
+        .accessibilityValue(Text(formattedValue))
     }
 
     var formattedValue: String {
@@ -179,7 +196,8 @@ struct ColorComponentRow: View {
 private struct CopyableValueRow: View {
     let label: String
     let value: String
-    @State private var isCopied = false
+    @State private var confirmation: UUID?
+    private var isCopied: Bool { confirmation != nil }
 
     var body: some View {
         HStack {
@@ -196,6 +214,9 @@ private struct CopyableValueRow: View {
                     .foregroundColor(isCopied ? .green : .accentColor)
             }
             .buttonStyle(.borderless)
+            .accessibilityLabel(Text("Copy \(label) value"))
+            .accessibilityValue(Text(isCopied ? "Copied" : value))
+            .onChange(of: value) { _ in confirmation = nil }
         }
         .padding(8)
         .background(Color.secondary.opacity(0.1))
@@ -207,17 +228,17 @@ private struct CopyableValueRow: View {
         UIPasteboard.general.string = value
 #elseif os(macOS)
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
+        guard NSPasteboard.general.setString(value, forType: .string) else {
+            confirmation = nil
+            return
+        }
 #endif
 
-        withAnimation {
-            isCopied = true
-        }
-
+        let token = UUID()
+        withAnimation { confirmation = token }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            withAnimation {
-                isCopied = false
-            }
+            guard confirmation == token else { return }
+            withAnimation { confirmation = nil }
         }
     }
 }

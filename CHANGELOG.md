@@ -5,6 +5,11 @@ All notable changes to ColorKit will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Preserve all four channels in the deprecated identity color matrix.
+- Report unavailable measurements and conversion issues in the inspectors and debugger. The color space inspector now labels extended sRGB fractions and shows alpha.
+- Apply large-text thresholds to bold samples starting at 14 points in Accessibility Lab and measure translucent text against its background.
+- Keep gradient stops associated with their pickers during removal and preserve custom points in generated SwiftUI code.
+- Validate numeric palette export values and use atomic file saves. Blank export names default to Palette.
 - Preserve the finite mode target at full-strength `blendResult` with an opaque blend, avoiding cancellation or spurious interpolation overflow for extreme extended-sRGB inputs while retaining base opacity.
 - Preserve black base channels in color dodge and white base channels in color burn, including opposite blend endpoints, across explicit and legacy blend methods.
 - Draw accessibility-enhancer comparison and variant text directly over its assessed background. Remove the same-colored inner swatch that hid opaque text and applied translucent foreground opacity twice.

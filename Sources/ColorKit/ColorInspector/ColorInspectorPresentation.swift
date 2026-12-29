@@ -28,12 +28,11 @@ struct ColorInspectorPresentation {
         hslValues = color.hslComponents()
 
         let components = color.cgColor?.components
-        if let components, components.count >= 3 {
-            rgbValues = (
-                Int(components[0] * 255),
-                Int(components[1] * 255),
-                Int(components[2] * 255)
-            )
+        if let components, components.count >= 3,
+           let red = Int(exactly: (components[0] * 255).rounded(.towardZero)),
+           let green = Int(exactly: (components[1] * 255).rounded(.towardZero)),
+           let blue = Int(exactly: (components[2] * 255).rounded(.towardZero)) {
+            rgbValues = (red, green, blue)
         } else {
             rgbValues = nil
         }
@@ -44,9 +43,14 @@ struct ColorInspectorPresentation {
                   let backgroundComponents = backgroundColor.cgColor?.components, backgroundComponents.count >= 3 {
             let luminance = Self.luminance(components)
             let backgroundLuminance = Self.luminance(backgroundComponents)
+            guard luminance.isFinite, backgroundLuminance.isFinite else {
+                contrast = .unavailable
+                return
+            }
             let lighter = max(luminance, backgroundLuminance)
             let darker = min(luminance, backgroundLuminance)
-            contrast = .available(ratio: (lighter + 0.05) / (darker + 0.05))
+            let ratio = (lighter + 0.05) / (darker + 0.05)
+            contrast = ratio.isFinite && ratio >= 1 ? .available(ratio: ratio) : .unavailable
         } else {
             contrast = .unavailable
         }
@@ -64,9 +68,13 @@ struct ColorInspectorPresentation {
 
     private static func luminance(_ components: [CGFloat]) -> Double {
         // Preserve the inspector's legacy transfer function and component interpretation.
-        let red = components[0] <= 0.03928 ? components[0] / 12.92 : pow((components[0] + 0.055) / 1.055, 2.4)
-        let green = components[1] <= 0.03928 ? components[1] / 12.92 : pow((components[1] + 0.055) / 1.055, 2.4)
-        let blue = components[2] <= 0.03928 ? components[2] / 12.92 : pow((components[2] + 0.055) / 1.055, 2.4)
+        // Preserve the legacy inspector threshold for component-based readings.
+        func linear(_ value: CGFloat) -> CGFloat {
+            value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let red = linear(components[0])
+        let green = linear(components[1])
+        let blue = linear(components[2])
         return 0.2126 * red + 0.7152 * green + 0.0722 * blue
     }
 }

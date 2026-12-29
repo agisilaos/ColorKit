@@ -80,25 +80,15 @@ public struct ColorComparisonView: View {
             }
         }
         .padding()
-        .background(backgroundColorView)
+        .background(Color.inspectorBackground)
         .clipShape(RoundedRectangle(cornerRadius: 12))
         .shadow(radius: 2)
-    }
-
-    private var backgroundColorView: some View {
-        #if canImport(UIKit)
-        return Color(UIColor.systemBackground)
-        #elseif canImport(AppKit)
-        return Color(NSColor.windowBackgroundColor)
-        #else
-        return Color.white
-        #endif
     }
 }
 
 // MARK: - Supporting Views
 
-private struct AvailableColorComparisonView: View {
+struct AvailableColorComparisonView: View {
     let difference: ColorDifference
 
     var body: some View {
@@ -117,14 +107,7 @@ private struct AvailableColorComparisonView: View {
                 Text("Contrast Ratio: \(String(format: "%.2f", difference.contrastRatio)):1")
                     .font(.headline)
 
-                HStack {
-                    ForEach(WCAGContrastLevel.allCases) { level in
-                        WCAGBadge(
-                            level: level,
-                            passes: difference.wcagComplianceLevels.contains(level)
-                        )
-                    }
-                }
+                ContrastBadges(ratio: difference.contrastRatio)
             }
         }
     }
@@ -139,9 +122,9 @@ private struct RGBDifferenceView: View {
                 .font(.headline)
 
             HStack {
-                DifferenceBar(value: difference.red, label: "R")
-                DifferenceBar(value: difference.green, label: "G")
-                DifferenceBar(value: difference.blue, label: "B")
+                DifferenceBar(value: difference.red, label: "Red")
+                DifferenceBar(value: difference.green, label: "Green")
+                DifferenceBar(value: difference.blue, label: "Blue")
             }
         }
     }
@@ -156,15 +139,15 @@ private struct HSLDifferenceView: View {
                 .font(.headline)
 
             HStack {
-                DifferenceBar(value: difference.hue / 360, label: "H")
-                DifferenceBar(value: difference.saturation / 100, label: "S")
-                DifferenceBar(value: difference.lightness / 100, label: "L")
+                DifferenceBar(value: difference.hue / 360, label: "Hue", degrees: true)
+                DifferenceBar(value: difference.saturation / 100, label: "Saturation")
+                DifferenceBar(value: difference.lightness / 100, label: "Lightness")
             }
         }
     }
 }
 
-private struct UnavailableColorComparisonView: View {
+struct UnavailableColorComparisonView: View {
     let messages: [String]
 
     var body: some View {
@@ -201,15 +184,20 @@ private struct ColorSwatch: View {
             Text(label)
                 .font(.caption)
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(label))
+        .accessibilityValue(Text(color.hexValue() ?? "Hex unavailable"))
     }
 }
 
-private struct DifferenceBar: View {
+struct DifferenceBar: View {
     let value: Double
     let label: String
+    var degrees = false
 
     var body: some View {
         let boundedValue = min(max(value, 0), 1)
+        let display = degrees ? String(format: "%.1f°", value * 360) : String(format: "%.1f%%", value * 100)
 
         VStack(alignment: .leading) {
             Text(label)
@@ -228,23 +216,11 @@ private struct DifferenceBar: View {
             .frame(height: 8)
             .clipShape(RoundedRectangle(cornerRadius: 4))
 
-            Text(String(format: "%.1f%%", value * 100))
+            Text(display)
                 .font(.caption2)
         }
-    }
-}
-
-private struct WCAGBadge: View {
-    let level: WCAGContrastLevel
-    let passes: Bool
-
-    var body: some View {
-        Text(level.rawValue)
-            .font(.system(size: 10, weight: .bold))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(passes ? Color.green : Color.red)
-            .foregroundColor(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(label + " difference"))
+        .accessibilityValue(Text(display))
     }
 }

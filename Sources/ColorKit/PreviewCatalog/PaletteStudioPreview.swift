@@ -12,7 +12,7 @@
 //  - WCAG compliance options (AA/AAA)
 //  - Customizable palette size and options
 //  - Export to multiple formats (JSON, CSS, SVG, ASE, PNG)
-//  - One-click copying and sharing functionality
+//  - Clipboard export
 //
 //  License:
 //  MIT License. See LICENSE file for details.
@@ -21,7 +21,7 @@
 import SwiftUI
 
 /// A preview component for generating, customizing, and exporting color palettes
-/// - Note: This preview doesn't export and share actions because interactive elements such as sheets or save panels are not supported in SwiftUI previews.
+/// - Note: The preview supports clipboard export. Use PaletteExportView for file and sharing actions.
 public struct PaletteStudioPreview: View {
     /// Creates the interactive preview with its default configuration.
     public init() {}
@@ -34,6 +34,20 @@ public struct PaletteStudioPreview: View {
     @State private var includeBlackAndWhite: Bool = true
     @State private var selectedExportFormat: PaletteExportFormat = .json
     @State private var generatedPalette: [Color] = []
+    @State private var copyResult: String?
+    @State private var generatedFrom: Settings?
+
+    private struct Settings: Equatable {
+        let seed: Color
+        let level: WCAGContrastLevel
+        let count: Int
+        let endpoints: Bool
+    }
+
+    private var settings: Settings {
+        Settings(seed: seedColor, level: targetLevel, count: paletteSize, endpoints: includeBlackAndWhite)
+    }
+
     @State private var paletteName: String = "My Palette"
 
     // MARK: - Body
@@ -69,15 +83,9 @@ public struct PaletteStudioPreview: View {
             Text("Seed Color")
                 .font(.headline)
 
-            HStack {
-                Button(action: randomizeColor) {
-                    Circle()
-                        .fill(seedColor)
-                        .frame(width: 44, height: 44)
-                        .overlay(Circle().stroke(Color.secondary, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .help("Tap to randomize color")
+            ColorPicker("Seed color", selection: $seedColor, supportsOpacity: false)
+            Button(action: randomizeColor) {
+                Label("Randomize seed", systemImage: "shuffle")
             }
 
             Button(action: generatePalette) {
@@ -85,7 +93,7 @@ public struct PaletteStudioPreview: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
                     .background(seedColor)
-                    .foregroundColor(.white)
+                    .foregroundColor(seedColor.isDarkColor() ? .white : .black)
                     .cornerRadius(10)
             }
             .buttonStyle(.plain)
@@ -127,6 +135,11 @@ public struct PaletteStudioPreview: View {
                     .background(Color.secondary.opacity(0.1))
                     .cornerRadius(10)
             } else {
+                Text("\(generatedPalette.count) colors")
+                if generatedFrom != settings {
+                    Text("Settings changed. Generate again to update the palette.")
+                        .font(.callout)
+                }
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 15) {
                         ForEach(generatedPalette.indices, id: \.self) { index in
@@ -136,7 +149,7 @@ public struct PaletteStudioPreview: View {
                                     .frame(width: 60, height: 60)
                                     .overlay(Circle().stroke(Color.secondary, lineWidth: 1))
 
-                                let hexString = generatedPalette[index].hexString() ?? "#000000"
+                                let hexString = generatedPalette[index].hexString() ?? "Hex unavailable"
                                 Text(hexString)
                                     .font(.caption)
                             }
@@ -166,24 +179,16 @@ public struct PaletteStudioPreview: View {
             }
             .pickerStyle(MenuPickerStyle())
 
-            HStack {
-                Button(action: copyToClipboard) {
-                    Label("Copy", systemImage: "doc.on.clipboard")
-                        .frame(maxWidth: .infinity)
-                }
-
-                Button(action: exportPalette) {
-                    Label("Export", systemImage: "square.and.arrow.down")
-                        .frame(maxWidth: .infinity)
-                }
-
-                Button(action: sharePalette) {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                        .frame(maxWidth: .infinity)
-                }
+            Button(action: copyToClipboard) {
+                Label("Copy palette", systemImage: "doc.on.clipboard")
             }
             .disabled(generatedPalette.isEmpty)
-            .buttonStyle(.plain)
+            .onChange(of: selectedExportFormat) { _ in copyResult = nil }
+            .onChange(of: paletteName) { _ in copyResult = nil }
+
+            if let copyResult {
+                Text(copyResult).font(.callout)
+            }
         }
         .padding()
         .background(Color.secondary.opacity(0.1))
@@ -201,6 +206,8 @@ public struct PaletteStudioPreview: View {
 
         let generator = AccessiblePaletteGenerator(configuration: configuration)
         generatedPalette = generator.generatePalette(from: seedColor)
+        generatedFrom = settings
+        copyResult = nil
     }
 
     private func copyToClipboard() {
@@ -211,15 +218,7 @@ public struct PaletteStudioPreview: View {
             paletteName: paletteName
         )
 
-        print(success ? "Copied to clipboard" : "Failed to copy to clipboard")
-    }
-
-    private func exportPalette() {
-        print("Export action is disabled in preview.")
-    }
-
-    private func sharePalette() {
-        print("Share action is disabled in preview.")
+        copyResult = success ? "Copied to clipboard" : "Failed to copy to clipboard"
     }
 
     private func randomizeColor() {

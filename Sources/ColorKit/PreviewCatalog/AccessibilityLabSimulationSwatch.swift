@@ -1,11 +1,18 @@
 import SwiftUI
 
 struct AccessibilityLabSimulationSwatch: View {
-    let color: Color
-    let deficiency: ColorVisionDeficiency
+    let simulated: Color?
+
+    init(color: Color, deficiency: ColorVisionDeficiency) {
+        self.init(simulated: color.simulated(for: deficiency))
+    }
+
+    init(simulated: Color?) {
+        self.simulated = simulated
+    }
 
     var body: some View {
-        if let simulated = color.simulated(for: deficiency) {
+        if let simulated {
             Rectangle().fill(simulated)
         } else {
             Rectangle()

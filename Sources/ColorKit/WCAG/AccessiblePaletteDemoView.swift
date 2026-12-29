@@ -61,7 +61,7 @@ public struct AccessiblePaletteDemoView: View {
             .padding()
         }
         .onAppear {
-            generatePaletteAndTheme()
+            if palette.isEmpty { generatePaletteAndTheme() }
         }
         .modifier(ExportResultModifier(export: export))
         #if os(iOS)
@@ -126,11 +126,12 @@ public struct AccessiblePaletteDemoView: View {
                         .progressViewStyle(CircularProgressViewStyle())
                 }
             }
+            .padding()
+            .background(Color.blue)
+            .foregroundColor(.white)
+            .cornerRadius(8)
         }
-        .padding()
-        .background(Color.blue)
-        .foregroundColor(.white)
-        .cornerRadius(8)
+        .buttonStyle(.plain)
         .disabled(isGenerating)
     }
 
@@ -258,7 +259,7 @@ public struct AccessiblePaletteDemoView: View {
                 .foregroundColor(.white)
                 .cornerRadius(10)
             }
-            .disabled(palette.isEmpty || export.shareItem != nil)
+            .disabled(isGenerating || palette.isEmpty || export.shareItem != nil)
 
             Button(action: showThemeExport) {
                 HStack {
@@ -272,7 +273,7 @@ public struct AccessiblePaletteDemoView: View {
                 .foregroundColor(.white)
                 .cornerRadius(10)
             }
-            .disabled(theme == nil || export.shareItem != nil)
+            .disabled(isGenerating || theme == nil || export.shareItem != nil)
         }
         .padding(.horizontal)
     }
@@ -360,6 +361,7 @@ public struct AccessiblePaletteDemoView: View {
     // MARK: - Helper Methods
 
     private func generatePaletteAndTheme() {
+        guard !isGenerating else { return }
         isGenerating = true
 
         let currentSeedColor = seedColor

@@ -21,8 +21,13 @@ public struct GradientPreview: View {
 
     // MARK: - State
 
-    @State private var gradientColors: [Color] = [.blue, .purple]
-    @State private var gradientStops: [CGFloat] = [0.0, 1.0]
+    private struct Stop: Identifiable {
+        let id = UUID()
+        var color: Color
+    }
+
+    @State private var stops = [Stop(color: .blue), Stop(color: .purple)]
+    private var gradientColors: [Color] { stops.map(\.color) }
     @State private var gradientType: GradientType = .linear
     @State private var startPoint: UnitPoint = .leading
     @State private var endPoint: UnitPoint = .trailing
@@ -30,13 +35,7 @@ public struct GradientPreview: View {
 
     // MARK: - Properties
 
-    private let presetStartPoints: [UnitPoint] = [
-        .topLeading, .top, .topTrailing,
-        .leading, .center, .trailing,
-        .bottomLeading, .bottom, .bottomTrailing
-    ]
-
-    private let presetEndPoints: [UnitPoint] = [
+    private let presetPoints: [UnitPoint] = [
         .topLeading, .top, .topTrailing,
         .leading, .center, .trailing,
         .bottomLeading, .bottom, .bottomTrailing
@@ -57,7 +56,9 @@ public struct GradientPreview: View {
                 colorSection
 
                 // Points
-                pointsSection
+                if gradientType == .linear {
+                    pointsSection
+                }
 
                 // Code Preview
                 codePreviewSection
@@ -69,7 +70,7 @@ public struct GradientPreview: View {
             ToolbarItem(placement: .primaryAction) {
                 Button(
                     action: { showCode.toggle() },
-                    label: { Label("Show Code", systemImage: "doc.plaintext") }
+                    label: { Label(showCode ? "Hide Code" : "Show Code", systemImage: "doc.plaintext") }
                 )
             }
         }
@@ -87,14 +88,14 @@ public struct GradientPreview: View {
                 case .linear:
                     RoundedRectangle(cornerRadius: 12)
                         .fill(LinearGradient(
-                            colors: gradientColors,
+                            gradient: Gradient(colors: gradientColors),
                             startPoint: startPoint,
                             endPoint: endPoint
                         ))
                 case .radial:
                     RoundedRectangle(cornerRadius: 12)
                         .fill(RadialGradient(
-                            colors: gradientColors,
+                            gradient: Gradient(colors: gradientColors),
                             center: .center,
                             startRadius: 0,
                             endRadius: 200
@@ -102,7 +103,7 @@ public struct GradientPreview: View {
                 case .angular:
                     RoundedRectangle(cornerRadius: 12)
                         .fill(AngularGradient(
-                            colors: gradientColors,
+                            gradient: Gradient(colors: gradientColors),
                             center: .center
                         ))
                 }
@@ -136,24 +137,35 @@ public struct GradientPreview: View {
                 Button(action: addColor) {
                     Label("Add Color", systemImage: "plus.circle.fill")
                 }
-                .disabled(gradientColors.count >= 5)
+                .disabled(stops.count >= 5)
             }
 
-            ForEach(gradientColors.indices, id: \.self) { index in
+            ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
                 HStack {
-                    ColorPicker("Color \(index + 1)", selection: $gradientColors[index])
-
-                    if gradientColors.count > 2 {
-                        Button(
-                            action: { removeColor(at: index) },
-                            label: {
-                                Image(systemName: "minus.circle.fill")
-                                    .foregroundColor(.red)
-                            }
-                        )
+                    ColorPicker("Color \(index + 1)", selection: binding(for: stop))
+                    if stops.count > 2 {
+                        Button {
+                            guard stops.count > 2 else { return }
+                            stops.removeAll { $0.id == stop.id }
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .foregroundColor(.red)
+                                .frame(minWidth: 44, minHeight: 44)
+                        }
+                        .accessibilityLabel(Text("Remove color \(index + 1)"))
                     }
                 }
             }
+        }
+    }
+
+    // An open system picker can send a final write after its row disappears.
+    private func binding(for stop: Stop) -> Binding<Color> {
+        Binding {
+            stops.first { $0.id == stop.id }?.color ?? stop.color
+        } set: { color in
+            guard let index = stops.firstIndex(where: { $0.id == stop.id }) else { return }
+            stops[index].color = color
         }
     }
 
@@ -162,21 +174,8 @@ public struct GradientPreview: View {
             Text("Control Points")
                 .font(.headline)
 
-            if gradientType != .radial {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Start Point")
-                        .font(.subheadline)
-
-                    PointGrid(selectedPoint: $startPoint, points: presetStartPoints)
-                }
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("End Point")
-                        .font(.subheadline)
-
-                    PointGrid(selectedPoint: $endPoint, points: presetEndPoints)
-                }
-            }
+            PointGrid(selectedPoint: $startPoint, points: presetPoints, role: "Start")
+            PointGrid(selectedPoint: $endPoint, points: presetPoints, role: "End")
         }
     }
 
@@ -189,6 +188,7 @@ public struct GradientPreview: View {
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         Text(generateCode())
+                            .applyTextSelection()
                             .font(.system(.body, design: .monospaced))
                             .padding()
                             .background(Color.secondary.opacity(0.1))
@@ -202,15 +202,8 @@ public struct GradientPreview: View {
     // MARK: - Actions
 
     private func addColor() {
-        guard gradientColors.count < 5 else { return }
-        gradientColors.append(.gray)
-        gradientStops.append(1.0)
-    }
-
-    private func removeColor(at index: Int) {
-        guard gradientColors.count > 2 else { return }
-        gradientColors.remove(at: index)
-        gradientStops.remove(at: index)
+        guard stops.count < 5 else { return }
+        stops.append(Stop(color: .gray))
     }
 
     private func generateCode() -> String {
@@ -243,8 +236,10 @@ enum GradientType: String, CaseIterable, Identifiable {
 private struct PointGrid: View {
     @Binding var selectedPoint: UnitPoint
     let points: [UnitPoint]
+    let role: String
 
     var body: some View {
+        Text("\(role) Point").font(.subheadline)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 8) {
             ForEach(points, id: \.self) { point in
                 Button(
@@ -252,9 +247,19 @@ private struct PointGrid: View {
                     label: {
                         Circle()
                             .fill(selectedPoint == point ? Color.accentColor : Color.secondary.opacity(0.2))
-                            .frame(width: 24, height: 24)
+                            .frame(width: 28, height: 28)
+                            .overlay(Group {
+                                if selectedPoint == point {
+                                    Image(systemName: "checkmark").foregroundColor(.white)
+                                }
+                            })
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                 )
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text("\(role) point, x \(point.x), y \(point.y)"))
+                .accessibilityAddTraits(selectedPoint == point ? .isSelected : [])
             }
         }
     }

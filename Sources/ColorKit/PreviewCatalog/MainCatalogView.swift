@@ -31,7 +31,11 @@ public struct MainCatalogView: View {
     public var body: some View {
         NavigationView {
             List {
-                ForEach(searchResults) { feature in
+                let matches = searchResults
+                if matches.isEmpty {
+                    Text("No matching features").foregroundColor(.secondary)
+                }
+                ForEach(matches) { feature in
                     NavigationLink(
                         destination: feature.destination,
                         tag: feature,
@@ -47,10 +51,13 @@ public struct MainCatalogView: View {
     }
 
     private var searchResults: [PreviewFeature] {
-        if searchText.isEmpty {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if query.isEmpty {
             return features
         }
-        return features.filter { $0.name.localizedCaseInsensitiveContains(searchText) }
+        return features.filter {
+            $0.name.localizedCaseInsensitiveContains(query) || $0.description.localizedCaseInsensitiveContains(query)
+        }
     }
 }
 
@@ -92,7 +99,7 @@ enum PreviewFeature: String, CaseIterable, Identifiable {
         case .debugger:
             return "Debug and inspect colors in detail"
         case .paletteStudio:
-            return "Generate and export color palettes with accessibility in mind"
+            return "Generate and copy color palettes with accessibility options"
         case .animation:
             return "Experiment with color transitions and animations"
         case .accessibilityLab:
@@ -166,6 +173,7 @@ private struct FeatureRow: View {
                 .foregroundColor(.accentColor)
                 .font(.title2)
                 .frame(width: 30)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading) {
                 Text(feature.name)

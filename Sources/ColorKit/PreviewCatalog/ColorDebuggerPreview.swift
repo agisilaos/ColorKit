@@ -26,11 +26,9 @@ public struct ColorDebuggerPreview: View {
 
     // MARK: - State
 
-    @State private var selectedColor: Color = .blue
-    @State private var comparisonColor: Color = .white
+    @State private var selectedColor = Color(.sRGB, red: 0, green: 0.4, blue: 1)
+    @State private var comparisonColor = Color(.sRGB, red: 1, green: 1, blue: 1)
     @State private var selectedTab = DebuggerTab.inspector
-    @State private var showColorPicker = false
-    @State private var showComparisonPicker = false
 
     // MARK: - Properties
 
@@ -80,51 +78,14 @@ public struct ColorDebuggerPreview: View {
             }
         }
         .navigationTitle("Color Debugger")
-        .sheet(isPresented: $showColorPicker) {
-            ColorPicker("Select Color", selection: $selectedColor)
-                .padding()
-        }
-        .sheet(isPresented: $showComparisonPicker) {
-            ColorPicker("Select Comparison Color", selection: $comparisonColor)
-                .padding()
-        }
     }
 
-    // MARK: - View Components
-
     private var colorSelectionSection: some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading) {
-                Text("Primary Color")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(selectedColor)
-                    .frame(width: 60, height: 60)
-                    .shadow(radius: 2)
-                    .onTapGesture {
-                        showColorPicker = true
-                    }
+        VStack {
+            ColorPicker("Primary Color", selection: $selectedColor)
+            if selectedTab != .spaceAnalysis {
+                ColorPicker("Background Color", selection: $comparisonColor)
             }
-
-            if selectedTab == .comparison {
-                VStack(alignment: .leading) {
-                    Text("Comparison Color")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(comparisonColor)
-                        .frame(width: 60, height: 60)
-                        .shadow(radius: 2)
-                        .onTapGesture {
-                            showComparisonPicker = true
-                        }
-                }
-            }
-
-            Spacer()
         }
         .padding(.horizontal)
     }
@@ -144,73 +105,29 @@ public struct ColorDebuggerPreview: View {
             .cornerRadius(12)
             .shadow(radius: 2)
 
-            // Contrast Information
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Contrast Analysis")
-                    .font(.headline)
-
-                let contrastRatio = selectedColor.wcagContrastRatio(with: comparisonColor)
-                Text("Contrast Ratio: \(String(format: "%.2f", contrastRatio)):1")
-                    .font(.system(.body, design: .monospaced))
-
-                // WCAG Compliance
-                HStack(spacing: 12) {
-                    WCAGComplianceBadge(
-                        level: "AA",
-                        isLargeText: false,
-                        passes: contrastRatio >= 4.5
-                    )
-
-                    WCAGComplianceBadge(
-                        level: "AA",
-                        isLargeText: true,
-                        passes: contrastRatio >= 3.0
-                    )
-
-                    WCAGComplianceBadge(
-                        level: "AAA",
-                        isLargeText: false,
-                        passes: contrastRatio >= 7.0
-                    )
-
-                    WCAGComplianceBadge(
-                        level: "AAA",
-                        isLargeText: true,
-                        passes: contrastRatio >= 4.5
-                    )
+            let result = selectedColor.comparisonResult(with: comparisonColor)
+            switch result {
+            case .available(let difference):
+                AvailableColorComparisonView(difference: difference)
+                let first = selectedColor.colorSpaceComponents().lab
+                let second = comparisonColor.colorSpaceComponents().lab
+                let delta = Self.labDifferences(first, second)
+                Text("LAB differences relative to L* 100, a* and b* 256")
+                    .font(.subheadline)
+                HStack {
+                    DifferenceBar(value: delta[0], label: "L*")
+                    DifferenceBar(value: delta[1], label: "a*")
+                    DifferenceBar(value: delta[2], label: "b*")
                 }
-            }
-            .padding()
-            .background(Color.gray.opacity(0.1))
-            .cornerRadius(12)
-
-            // Color Differences
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Color Differences")
-                    .font(.headline)
-
-                let components1 = selectedColor.colorSpaceComponents()
-                let components2 = comparisonColor.colorSpaceComponents()
-
-                Group {
-                    colorDifferenceRow("RGB Δ", components: [
-                        abs(components1.rgb.red - components2.rgb.red),
-                        abs(components1.rgb.green - components2.rgb.green),
-                        abs(components1.rgb.blue - components2.rgb.blue)
-                    ])
-
-                    colorDifferenceRow("HSL Δ", components: [
-                        abs(components1.hsl.hue - components2.hsl.hue),
-                        abs(components1.hsl.saturation - components2.hsl.saturation),
-                        abs(components1.hsl.lightness - components2.hsl.lightness)
-                    ])
-
-                    colorDifferenceRow("LAB Δ", components: Self.labDifferences(components1.lab, components2.lab))
+            case .unavailable:
+                if let ratio = selectedColor.contrastResult(with: comparisonColor).ratio {
+                    Text("Composited contrast \(String(format: "%.2f", ratio)):1")
+                    ContrastBadges(ratio: ratio)
+                } else {
+                    Text("Contrast unavailable")
                 }
+                UnavailableColorComparisonView(messages: ColorComparisonPresentation(result: result).issueMessages)
             }
-            .padding()
-            .background(Color.gray.opacity(0.1))
-            .cornerRadius(12)
         }
     }
 
@@ -223,43 +140,6 @@ public struct ColorDebuggerPreview: View {
             abs(first.a - second.a) / 256,
             abs(first.b - second.b) / 256
         ]
-    }
-
-    private func colorDifferenceRow(_ label: String, components: [Double]) -> some View {
-        HStack {
-            Text(label)
-                .frame(width: 60, alignment: .leading)
-                .font(.system(.body, design: .monospaced))
-
-            ForEach(components.indices, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color.blue.opacity(components[index]))
-                    .frame(height: 20)
-                    .overlay(
-                        Text(String(format: "%.2f", components[index]))
-                            .font(.system(size: 12, design: .monospaced))
-                            .foregroundColor(.white)
-                    )
-            }
-        }
-    }
-}
-
-// MARK: - Supporting Views
-
-private struct WCAGComplianceBadge: View {
-    let level: String
-    let isLargeText: Bool
-    let passes: Bool
-
-    var body: some View {
-        Text("\(level)\(isLargeText ? "+" : "")")
-            .font(.system(size: 10, weight: .bold))
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .background(passes ? Color.green : Color.red)
-            .foregroundColor(.white)
-            .cornerRadius(4)
     }
 }
 

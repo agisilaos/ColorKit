@@ -40,6 +40,9 @@ public struct PerformanceBenchmark: View {
             VStack(spacing: 20) {
                 // Configuration
                 configurationSection
+                    .disabled(isRunningBenchmark)
+                    .onChange(of: selectedOperation) { _ in benchmarkResults.removeAll() }
+                    .onChange(of: iterationCount) { _ in benchmarkResults.removeAll() }
 
                 // Results
                 resultsSection
@@ -57,6 +60,7 @@ public struct PerformanceBenchmark: View {
                     if isRunningBenchmark {
                         ProgressView()
                             .progressViewStyle(.circular)
+                            .accessibilityLabel("Running benchmark")
                     } else {
                         Label("Run Benchmark", systemImage: "play.fill")
                     }
@@ -92,6 +96,7 @@ public struct PerformanceBenchmark: View {
                     in: 100...10_000,
                     step: 100
                 )
+                .accessibilityLabel("Iterations")
             }
         }
     }
@@ -105,7 +110,9 @@ public struct PerformanceBenchmark: View {
                 .font(.caption)
                 .foregroundColor(.secondary)
 
-            if benchmarkResults.isEmpty {
+            if isRunningBenchmark {
+                Text("Benchmark running…")
+            } else if benchmarkResults.isEmpty {
                 Text("Run a benchmark to see results")
                     .foregroundColor(.secondary)
             } else {

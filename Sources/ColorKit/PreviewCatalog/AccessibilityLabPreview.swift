@@ -29,6 +29,7 @@ public struct AccessibilityLabPreview: View {
     @State private var selectedTab = AccessibilityTab.colorVisionDeficiency
     @State private var foregroundColor = Color(.sRGB, red: 1, green: 1, blue: 1)
     @State private var backgroundColor = Color(.sRGB, red: 0, green: 0.478, blue: 1)
+    @State private var simulationInput = Color(.sRGB, red: 0, green: 0.478, blue: 1)
     @State private var selectedSimulation = ColorVisionDeficiency.protanopia
     @State private var fontSize: CGFloat = 16
     @State private var isBold = false
@@ -88,7 +89,8 @@ public struct AccessibilityLabPreview: View {
     // MARK: - Sections
 
     private var colorVisionDeficiencySection: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        let simulatedColor = simulationInput.simulated(for: selectedSimulation)
+        return VStack(alignment: .leading, spacing: 20) {
             // Simulation Type Selection
             VStack(alignment: .leading, spacing: 10) {
                 Text("Simulation Type")
@@ -118,17 +120,14 @@ public struct AccessibilityLabPreview: View {
                     VStack(alignment: .leading) {
                         Text("Original Color")
                             .font(.subheadline)
-                        ColorPicker("Select color", selection: $backgroundColor)
+                        ColorPicker("Select color", selection: $simulationInput)
                             .labelsHidden()
                     }
 
                     VStack(alignment: .leading) {
                         Text("Simulated View")
                             .font(.subheadline)
-                        AccessibilityLabSimulationSwatch(
-                            color: backgroundColor,
-                            deficiency: selectedSimulation
-                        )
+                        AccessibilityLabSimulationSwatch(simulated: simulatedColor)
                             .frame(width: 44, height: 44)
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                             .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary, lineWidth: 1))
@@ -149,7 +148,7 @@ public struct AccessibilityLabPreview: View {
                     VStack {
                         Text("Original")
                             .font(.subheadline)
-                        previewCard(color: backgroundColor)
+                        previewCard(color: simulationInput)
                     }
 
                     // Simulated
@@ -210,7 +209,7 @@ public struct AccessibilityLabPreview: View {
 
                 Picker("Strategy", selection: $selectedStrategy) {
                     ForEach(AdjustmentStrategy.allCases) { strategy in
-                        Text(strategy.rawValue.capitalized).tag(strategy)
+                        Text(strategy.displayName).tag(strategy)
                     }
                 }
                 .pickerStyle(MenuPickerStyle())
@@ -227,7 +226,8 @@ public struct AccessibilityLabPreview: View {
                     .font(.headline)
 
                 HStack {
-                    Slider(value: $fontSize, in: 12...32) {
+                    Text("\(Int(fontSize)) pt").font(.body.monospacedDigit())
+                    Slider(value: $fontSize, in: 12...32, step: 1) {
                         Text("Font Size: \(Int(fontSize))pt")
                     }
 
@@ -293,35 +293,22 @@ public struct AccessibilityLabPreview: View {
                     previewBox(text: "Sample Text", textColor: foregroundColor)
                 }
 
-                // Contrast Information
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text("Contrast Ratio:")
-                            .font(.headline)
-                        Text(String(format: "%.2f:1", contrastRatio))
-                            .font(.system(.headline, design: .monospaced))
+                if let ratio = foregroundColor.contrastResult(with: backgroundColor).ratio {
+                    let levels = Self.levels(fontSize: fontSize, bold: isBold)
+                    Text("Original contrast \(String(format: "%.2f", ratio)):1")
+                        .font(.headline.monospacedDigit())
+                    ForEach(levels) { level in
+                        let passes = ratio >= level.minimumRatio
+                        Label("\(level.rawValue) \(passes ? "passes" : "fails")",
+                              systemImage: passes ? "checkmark.circle.fill" : "xmark.circle.fill")
                     }
-
-                    HStack {
-                        Text("WCAG 2.1 AA:")
-                            .font(.subheadline)
-                        Image(systemName: meetsWCAGAA ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundColor(meetsWCAGAA ? .green : .red)
-                    }
-
-                    HStack {
-                        Text("WCAG 2.1 AAA:")
-                            .font(.subheadline)
-                        Image(systemName: meetsWCAGAAA ? "checkmark.circle.fill" : "xmark.circle.fill")
-                            .foregroundColor(meetsWCAGAAA ? .green : .red)
-                    }
-
-                    if !meetsWCAGAA {
-                        Text("Tip: Enable 'Show Enhanced Colors' to see accessible alternatives")
+                    if !showEnhancedColors, ratio < levels[0].minimumRatio {
+                        Text("Enable Show Enhanced Colors to see alternatives.")
                             .font(.caption)
                             .foregroundColor(.secondary)
-                            .padding(.top, 5)
                     }
+                } else {
+                    Text("Contrast unavailable. Choose a fixed, opaque background.")
                 }
             }
             .padding()
@@ -393,9 +380,9 @@ public struct AccessibilityLabPreview: View {
                 .fill(color)
                 .frame(height: 100)
                 .overlay(
-                    Text(color.hexString() ?? "#000000")
+                    Text(color.hexString() ?? "Hex unavailable")
                         .font(.system(.caption, design: .monospaced))
-                        .foregroundColor(.white)
+                        .foregroundColor(color.isDarkColor() ? .white : .black)
                         .shadow(radius: 1)
                 )
 
@@ -461,22 +448,8 @@ public struct AccessibilityLabPreview: View {
 
     // MARK: - Computed Properties
 
-    private var simulatedColor: Color? {
-        backgroundColor.simulated(for: selectedSimulation)
-    }
-
-    private var contrastRatio: Double {
-        foregroundColor.wcagContrastRatio(with: backgroundColor)
-    }
-
-    private var meetsWCAGAA: Bool {
-        let compliance = foregroundColor.wcagCompliance(with: backgroundColor)
-        return isBold || fontSize >= 18 ? compliance.passesAALarge : compliance.passesAA
-    }
-
-    private var meetsWCAGAAA: Bool {
-        let compliance = foregroundColor.wcagCompliance(with: backgroundColor)
-        return isBold || fontSize >= 18 ? compliance.passesAAALarge : compliance.passesAAA
+    static func levels(fontSize: CGFloat, bold: Bool) -> [WCAGContrastLevel] {
+        fontSize >= 18 || (bold && fontSize >= 14) ? [.AALarge, .AAALarge] : [.AA, .AAA]
     }
 }
 

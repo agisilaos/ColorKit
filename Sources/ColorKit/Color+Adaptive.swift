@@ -142,9 +142,13 @@ public extension Color {
     ///   unresolvable color contributes the luminance fallback of ``relativeLuminance()``;
     ///   use ``contrastResult(with:)`` to distinguish that case from a measured ratio.
     func contrastRatio(with other: Color) -> CGFloat {
-        let l1 = self.relativeLuminance() + 0.05
-        let l2 = other.relativeLuminance() + 0.05
-        return max(l1, l2) / min(l1, l2)
+        contrastRatio(againstLuminance: other.relativeLuminance())
+    }
+
+    private func contrastRatio(againstLuminance background: CGFloat) -> CGFloat {
+        let first = relativeLuminance() + 0.05
+        let second = background + 0.05
+        return max(first, second) / min(first, second)
     }
 
     /// Preserves a color that already meets the requested contrast, or attempts to adjust it.
@@ -188,37 +192,32 @@ public extension Color {
         guard let foregroundHSL = self.hslComponents() else { return self }
 
         var adjustedLightness = foregroundHSL.lightness
-        var contrastRatio = self.contrastRatio(with: background)
+        let luminance = background.relativeLuminance()
+        let initialRatio = contrastRatio(againstLuminance: luminance)
 
-        if contrastRatio >= minimumRatio {
+        if initialRatio >= minimumRatio {
             return self
         }
 
-        while contrastRatio < minimumRatio {
+        let fallback: Color = luminance < Color.whitePreferenceLuminanceThreshold ? .white : .black
+        guard initialRatio < minimumRatio else { return fallback }
+
+        // At most one full lightness range in 0.05 increments.
+        for _ in 0...20 {
             // Try adjusting in both directions and pick the better one
             let lightenAttempt = min(1.0, adjustedLightness + 0.05)
             let darkenAttempt = max(0.0, adjustedLightness - 0.05)
 
             let lightenColor = Color(hue: foregroundHSL.hue, saturation: foregroundHSL.saturation, lightness: lightenAttempt)
+            let lightenContrast = lightenColor.contrastRatio(againstLuminance: luminance)
+            if lightenContrast >= minimumRatio { return lightenColor }
+
             let darkenColor = Color(hue: foregroundHSL.hue, saturation: foregroundHSL.saturation, lightness: darkenAttempt)
-
-            let lightenContrast = lightenColor.contrastRatio(with: background)
-            let darkenContrast = darkenColor.contrastRatio(with: background)
-
-            if lightenContrast >= minimumRatio {
-                return lightenColor
-            } else if darkenContrast >= minimumRatio {
-                return darkenColor
-            }
+            let darkenContrast = darkenColor.contrastRatio(againstLuminance: luminance)
+            if darkenContrast >= minimumRatio { return darkenColor }
 
             // Pick the direction that increases contrast the most
-            if lightenContrast > darkenContrast {
-                adjustedLightness = lightenAttempt
-                contrastRatio = lightenContrast
-            } else {
-                adjustedLightness = darkenAttempt
-                contrastRatio = darkenContrast
-            }
+            adjustedLightness = lightenContrast > darkenContrast ? lightenAttempt : darkenAttempt
 
             // Stop if no improvement possible
             if adjustedLightness == 0.0 || adjustedLightness == 1.0 {
@@ -227,7 +226,7 @@ public extension Color {
         }
 
         // Preserve the existing fallback when adjustment does not produce a successful result.
-        return background.isDarkColor() ? .white : .black
+        return fallback
     }
 }
 

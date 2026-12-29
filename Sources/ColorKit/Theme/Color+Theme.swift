@@ -82,7 +82,7 @@ struct ThemedColorModifier: ViewModifier {
     }
 }
 
-private func color(for role: ThemeColorRole, in theme: ColorTheme) -> Color {
+func color(for role: ThemeColorRole, in theme: ColorTheme) -> Color {
     switch role {
     case .primary:
         return theme.primary.base

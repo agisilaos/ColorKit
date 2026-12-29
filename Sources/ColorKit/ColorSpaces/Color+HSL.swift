@@ -102,14 +102,7 @@ public extension Color {
         // silently made adjustedForMode(isDarkMode:) and adjustedForAccessibility no-ops.
         guard let components = AppearanceResolvedSRGBA.resolve(self) else { return nil }
 
-        // UIKit returns extended sRGB values; HSL requires components in 0-1.
-        let hsl = SRGBColorConversion.hsl(
-            from: (
-                red: min(1, max(0, components.red)),
-                green: min(1, max(0, components.green)),
-                blue: min(1, max(0, components.blue))
-            )
-        )
+        let hsl = SRGBColorConversion.boundedHSL(components)
         let h = CGFloat(hsl.hue)
         let s = CGFloat(hsl.saturation)
         let l = CGFloat(hsl.lightness)
@@ -211,5 +204,20 @@ public extension Color {
         let l = Int(hsl.lightness * 100)
 
         return "hsl(\(h), \(s)%, \(l)%)"
+    }
+}
+
+extension SRGBColorConversion {
+    static func boundedHSL(
+        _ components: (red: Double, green: Double, blue: Double, alpha: Double)
+    ) -> (hue: Double, saturation: Double, lightness: Double) {
+        // UIKit returns extended sRGB values; HSL requires components in 0-1.
+        return SRGBColorConversion.hsl(
+            from: (
+                red: min(1, max(0, components.red)),
+                green: min(1, max(0, components.green)),
+                blue: min(1, max(0, components.blue))
+            )
+        )
     }
 }

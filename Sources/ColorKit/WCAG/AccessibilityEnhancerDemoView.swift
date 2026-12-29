@@ -77,7 +77,7 @@ public struct AccessibilityEnhancerDemoView: View {
 
                     Picker("Strategy", selection: $strategy) {
                         ForEach(AdjustmentStrategy.allCases) { strategy in
-                            Text(strategy.rawValue.capitalized).tag(strategy)
+                            Text(strategy.displayName).tag(strategy)
                         }
                     }
                     .pickerStyle(SegmentedPickerStyle())

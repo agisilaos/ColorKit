@@ -6,9 +6,10 @@ enum GradientCodeGenerator {
         guard let colors = formatColors(colors) else { return nil }
         switch type {
         case .linear:
+            guard startPoint.x.isFinite, startPoint.y.isFinite, endPoint.x.isFinite, endPoint.y.isFinite else { return nil }
             return """
             LinearGradient(
-                colors: \(colors),
+                gradient: Gradient(colors: \(colors)),
                 startPoint: \(formatPoint(startPoint)),
                 endPoint: \(formatPoint(endPoint))
             )
@@ -16,7 +17,7 @@ enum GradientCodeGenerator {
         case .radial:
             return """
             RadialGradient(
-                colors: \(colors),
+                gradient: Gradient(colors: \(colors)),
                 center: .center,
                 startRadius: 0,
                 endRadius: 200
@@ -25,7 +26,7 @@ enum GradientCodeGenerator {
         case .angular:
             return """
             AngularGradient(
-                colors: \(colors),
+                gradient: Gradient(colors: \(colors)),
                 center: .center
             )
             """
@@ -52,7 +53,7 @@ enum GradientCodeGenerator {
         case .bottomLeading: return ".bottomLeading"
         case .bottom: return ".bottom"
         case .bottomTrailing: return ".bottomTrailing"
-        default: return ".center"
+        default: return "UnitPoint(x: \(point.x), y: \(point.y))"
         }
     }
 }

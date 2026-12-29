@@ -98,14 +98,12 @@ public struct ThemedTextModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
-        switch type {
-        case .primary:
-            content.foregroundColor(theme.text.base)
-        case .secondary:
-            content.foregroundColor(theme.text.light)
-        case .tertiary:
-            content.foregroundColor(theme.text.dark)
+        let role: ThemeColorRole = switch type {
+        case .primary: .text
+        case .secondary: .textSecondary
+        case .tertiary: .textTertiary
         }
+        return content.foregroundColor(color(for: role, in: theme))
     }
 }
 
@@ -197,23 +195,15 @@ public struct ThemedButtonModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
-        switch type {
-        case .primary:
-            content
-                .foregroundColor(.white)
-                .background(theme.primary.base)
-                .cornerRadius(8)
-        case .secondary:
-            content
-                .foregroundColor(.white)
-                .background(theme.secondary.base)
-                .cornerRadius(8)
-        case .accent:
-            content
-                .foregroundColor(.white)
-                .background(theme.accent.base)
-                .cornerRadius(8)
+        let role: ThemeColorRole = switch type {
+        case .primary: .primary
+        case .secondary: .secondary
+        case .accent: .accent
         }
+        return content
+            .foregroundColor(.white)
+            .background(color(for: role, in: theme))
+            .cornerRadius(8)
     }
 }
 
@@ -323,19 +313,12 @@ public struct ThemedBackgroundModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
-        content
-            .background(
-                Group {
-                    switch elevation {
-                    case .base:
-                        theme.background.base
-                    case .elevated:
-                        theme.background.light
-                    case .lowered:
-                        theme.background.dark
-                    }
-                }
-            )
+        let role: ThemeColorRole = switch elevation {
+        case .base: .background
+        case .elevated: .backgroundElevated
+        case .lowered: .backgroundLowered
+        }
+        return content.background(color(for: role, in: theme))
     }
 }
 

@@ -16,7 +16,7 @@ public struct WCAGComplianceModifier: ViewModifier {
     }
 
     public func body(content: Content) -> some View {
-        let result = foregroundColor.contrastResult(with: backgroundColor)
+        let ratio = showDetails ? foregroundColor.contrastResult(with: backgroundColor).ratio : nil
 
         return VStack(alignment: .leading, spacing: 8) {
             content
@@ -25,30 +25,12 @@ public struct WCAGComplianceModifier: ViewModifier {
                 .background(backgroundColor)
                 .cornerRadius(8)
 
-            if showDetails, let ratio = result.ratio {
+            if let ratio {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Contrast Ratio: \(String(format: "%.2f", ratio)):1")
                         .font(.subheadline)
 
-                    HStack {
-                        ForEach(WCAGContrastLevel.allCases) { level in
-                            let passes = ratio >= level.minimumRatio
-
-                            HStack(spacing: 4) {
-                                if #available(macOS 11.0, *) {
-                                    Image(systemName: passes ? "checkmark.circle.fill" : "xmark.circle.fill")
-                                        .foregroundColor(passes ? .green : .red)
-                                }
-
-                                Text(level.rawValue)
-                                    .font(.caption)
-                            }
-                            .padding(.vertical, 2)
-                            .padding(.horizontal, 6)
-                            .background(Color.gray.opacity(0.1))
-                            .cornerRadius(4)
-                        }
-                    }
+                    HStack { ContrastBadgeItems(ratio: ratio) }
                 }
                 .padding(.horizontal)
             } else if showDetails {
@@ -57,6 +39,35 @@ public struct WCAGComplianceModifier: ViewModifier {
                     .foregroundColor(.secondary)
                     .padding(.horizontal)
             }
+        }
+    }
+}
+
+struct ContrastBadges: View {
+    let ratio: Double
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), alignment: .leading)], alignment: .leading) {
+            ContrastBadgeItems(ratio: ratio)
+        }
+    }
+}
+
+private struct ContrastBadgeItems: View {
+    let ratio: Double
+
+    var body: some View {
+        ForEach(WCAGContrastLevel.allCases) { level in
+            let passes = ratio >= level.minimumRatio
+            HStack(spacing: 4) {
+                Image(systemName: passes ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .foregroundColor(passes ? .green : .red)
+                Text(level.rawValue)
+                    .font(.caption.bold())
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(level.rawValue))
+            .accessibilityValue(Text(passes ? "Passes" : "Fails"))
         }
     }
 }
@@ -99,13 +110,12 @@ public struct ColorEffect: Sendable {
         self.matrix = matrix
     }
 
-    public static let identity = ColorEffect(matrix: Array(repeating: 0, count: 20).indices.map { index in
-        // Set diagonal elements to 1
-        if index % 5 == 0 && index < 16 {
-            return 1
-        }
-        return 0
-    })
+    public static let identity = ColorEffect(matrix: [
+        1, 0, 0, 0, 0,
+        0, 1, 0, 0, 0,
+        0, 0, 1, 0, 0,
+        0, 0, 0, 1, 0
+    ])
 
     public static let protanopia = ColorEffect(matrix: [
         0.567, 0.433, 0, 0, 0,
