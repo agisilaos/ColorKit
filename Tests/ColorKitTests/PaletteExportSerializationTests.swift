@@ -131,6 +131,14 @@ final class PaletteExportSerializationTests: XCTestCase {
         }
     }
 
+    func testCSSPreservesSpacesWithCombiningMarks() throws {
+        let entries = palette([" \u{301}", "Ink Blue \u{301}"])
+        let data = try XCTUnwrap(PaletteExporter.export(palette: entries, to: .css, paletteName: "Title"))
+        let css = try XCTUnwrap(String(data: data, encoding: .utf8))
+        XCTAssertTrue(css.contains("--\\20 \u{301}: #FF0000FF;"))
+        XCTAssertTrue(css.contains("--ink-blue\\20 \u{301}: #000000FF;"))
+    }
+
     func testCSSRejectsEmptyEntryNames() {
         XCTAssertNil(PaletteExporter.export(palette: palette([""]), to: .css, paletteName: "Title"))
     }

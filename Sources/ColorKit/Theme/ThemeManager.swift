@@ -148,11 +148,12 @@ public class ThemeManager: ObservableObject {
         // Create default dark theme
         let darkTheme = ColorTheme(
             name: "Default Dark",
-            primary: Color.blue,
-            secondary: Color.purple.opacity(0.8),
-            accent: Color.purple,
-            background: Color.black,
-            text: Color.white
+            primary: lightTheme.primary,
+            secondary: lightTheme.secondary,
+            accent: lightTheme.accent,
+            background: lightTheme.text,
+            text: lightTheme.background,
+            status: lightTheme.status
         )
 
         self.availableThemes = [lightTheme, darkTheme]

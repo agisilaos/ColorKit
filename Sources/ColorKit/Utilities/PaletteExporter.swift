@@ -155,18 +155,14 @@ public struct PaletteExporter {
     /// - Returns: CSS data representing the palette
     private static func exportToCSS(palette: [PaletteEntry], paletteName: String) -> Data? {
         let commentName = paletteName.replacingOccurrences(of: "*/", with: "* /")
-        var css = "/* \(commentName) Color Palette */\n"
-        css += ":root {\n"
-
+        var css = Data("/* \(commentName) Color Palette */\n:root {\n".utf8)
         for entry in palette {
-            let hexString = entry.color.hexString() ?? "#000000"
             guard let cssVarName = cssIdentifierSuffix(entry.name) else { return nil }
-            css += "  --\(cssVarName): \(hexString);\n"
+            let hexString = entry.color.hexString() ?? "#000000"
+            css.append(contentsOf: "  --\(cssVarName): \(hexString);\n".utf8)
         }
-
-        css += "}\n"
-
-        return css.data(using: .utf8)
+        css.append(contentsOf: "}\n".utf8)
+        return css
     }
 
     // The caller supplies the leading "--", so digits and hyphens are valid here.
@@ -200,44 +196,50 @@ public struct PaletteExporter {
         let swatchWidth = Double(width) / Double(max(palette.count, 1))
         let swatchHeight = height
 
-        var svg = """
+        var svg = Data("""
         <svg width="\(width)" height="\(height)" viewBox="0 0 \(width) \(height)" xmlns="http://www.w3.org/2000/svg">
           <title>\(title)</title>
 
-        """
+        """.utf8)
 
         for (index, entry) in palette.enumerated() {
             guard let name = xmlText(entry.name) else { return nil }
             let x = Double(index) * swatchWidth
             let hexString = entry.color.hexString() ?? "#000000"
 
-            svg += """
+            svg.append(contentsOf: """
               <rect x="\(x)" y="0" width="\(swatchWidth)" height="\(swatchHeight)" fill="\(hexString)" shape-rendering="crispEdges" />
               <text x="\(x + swatchWidth / 2)" y="\(swatchHeight - 20)" font-family="Arial" font-size="14" fill="white" text-anchor="middle" stroke="black" stroke-width="0.5">\(name)</text>
               <text x="\(x + swatchWidth / 2)" y="\(swatchHeight - 40)" font-family="Arial" font-size="12" fill="white" text-anchor="middle" stroke="black" stroke-width="0.5">\(hexString)</text>
 
-            """
+            """.utf8)
         }
-
-        svg += "</svg>"
-
-        return svg.data(using: .utf8)
+        svg.append(contentsOf: "</svg>".utf8)
+        return svg
     }
 
     private static func xmlText(_ text: String) -> String? {
+        let scalars = text.unicodeScalars
+        var start = scalars.startIndex
         var escaped = ""
-        for scalar in text.unicodeScalars {
-            switch scalar.value {
-            case 38: escaped += "&amp;"
-            case 60: escaped += "&lt;"
-            case 62: escaped += "&gt;"
-            case 13: escaped += "&#13;" // Preserve carriage returns through XML line-end normalization.
+        for index in scalars.indices {
+            let replacement: String
+            switch scalars[index].value {
+            case 38: replacement = "&amp;"
+            case 60: replacement = "&lt;"
+            case 62: replacement = "&gt;"
+            case 13: replacement = "&#13;" // Preserve carriage returns through XML line-end normalization.
             case 9, 10, 0x20...0xD7FF, 0xE000...0xFFFD, 0x10000...0x10FFFF:
-                escaped.unicodeScalars.append(scalar)
+                continue
             default:
                 return nil // XML 1.0 forbids these characters even in character references.
             }
+            escaped.unicodeScalars.append(contentsOf: scalars[start..<index])
+            escaped += replacement
+            start = scalars.index(after: index)
         }
+        if start == scalars.startIndex { return text }
+        escaped.unicodeScalars.append(contentsOf: scalars[start...])
         return escaped
     }
 
@@ -258,26 +260,19 @@ public struct PaletteExporter {
 
         // Number of blocks (1 block per color)
         guard let count = UInt32(exactly: palette.count) else { return nil }
-        let blockCount = count.bigEndian
-        withUnsafeBytes(of: blockCount) { data.append(contentsOf: $0) }
+        appendBigEndian(count, to: &data)
 
-        // Add each color as a block
         for entry in palette {
-            let rgba = entry.color.rgbaComponents()
-
-            // Block type (0x0001 for color)
-            data.append(contentsOf: [0x00, 0x01])
-
             // The length field counts UTF-16 code units including the terminator.
             let units = entry.name.utf16.prefix(Int(UInt16.max)).count
             guard let nameLength = UInt16(exactly: units + 1),
                   let nameData = entry.name.data(using: .utf16BigEndian) else { return nil }
 
+            let rgba = entry.color.rgbaComponents()
+            appendBigEndian(UInt16(1), to: &data) // Color block
             // Name length and terminator, model, three floats and color type.
-            let blockLength = UInt32(nameData.count + 2 + 2 + 4 + 12 + 2).bigEndian
-            withUnsafeBytes(of: blockLength) { data.append(contentsOf: $0) }
-            let encodedNameLength = nameLength.bigEndian
-            withUnsafeBytes(of: encodedNameLength) { data.append(contentsOf: $0) }
+            appendBigEndian(UInt32(nameData.count + 2 + 2 + 4 + 12 + 2), to: &data)
+            appendBigEndian(nameLength, to: &data)
 
             // Color name as UTF-16BE with null terminator
             data.append(nameData)
@@ -298,10 +293,14 @@ public struct PaletteExporter {
         return data
     }
 
+    private static func appendBigEndian<T: FixedWidthInteger>(_ value: T, to data: inout Data) {
+        withUnsafeBytes(of: value.bigEndian) { data.append(contentsOf: $0) }
+    }
+
     private static func appendChannel(_ value: Double, to data: inout Data) -> Bool {
         let channel = Float(value)
         guard channel.isFinite else { return false }
-        withUnsafeBytes(of: channel.bitPattern.bigEndian) { data.append(contentsOf: $0) }
+        appendBigEndian(channel.bitPattern, to: &data)
         return true
     }
 
@@ -419,40 +418,35 @@ public struct PaletteExporter {
             return false
         }
 
-        #if canImport(UIKit)
+        let text: String
         switch format {
         case .json, .css, .svg:
             guard let string = String(data: data, encoding: .utf8) else { return false }
-            UIPasteboard.general.string = string
-            return true
+            text = string
+        case .ase:
+            text = data.base64EncodedString()
         case .png:
+            #if canImport(UIKit)
             guard let image = UIImage(data: data) else { return false }
             UIPasteboard.general.image = image
             return true
-        case .ase:
-            // ASE is binary, so we'll convert to base64 for clipboard
-            let base64String = data.base64EncodedString()
-            UIPasteboard.general.string = base64String
-            return true
-        }
-        #elseif canImport(AppKit)
-        let pasteboard = NSPasteboard.general
-
-        switch format {
-        case .json, .css, .svg:
-            guard let string = String(data: data, encoding: .utf8) else { return false }
-            pasteboard.clearContents()
-            return pasteboard.setString(string, forType: .string)
-        case .png:
+            #elseif canImport(AppKit)
             guard let image = NSImage(data: data) else { return false }
+            let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             return pasteboard.writeObjects([image])
-        case .ase:
-            // ASE is binary, so we'll convert to base64 for clipboard
-            let base64String = data.base64EncodedString()
-            pasteboard.clearContents()
-            return pasteboard.setString(base64String, forType: .string)
+            #else
+            return false
+            #endif
         }
+
+        #if canImport(UIKit)
+        UIPasteboard.general.string = text
+        return true
+        #elseif canImport(AppKit)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        return pasteboard.setString(text, forType: .string)
         #else
         return false
         #endif
@@ -474,33 +468,17 @@ public struct PaletteExporter {
     /// - Returns: An array of palette entries
     public static func createPalette(from theme: ColorTheme) -> [PaletteEntry] {
         var palette: [PaletteEntry] = []
-
-        // Add primary colors
-        palette.append(PaletteEntry(name: "Primary", color: theme.primary.base))
-        palette.append(PaletteEntry(name: "Primary Light", color: theme.primary.light))
-        palette.append(PaletteEntry(name: "Primary Dark", color: theme.primary.dark))
-
-        // Add secondary colors
-        palette.append(PaletteEntry(name: "Secondary", color: theme.secondary.base))
-        palette.append(PaletteEntry(name: "Secondary Light", color: theme.secondary.light))
-        palette.append(PaletteEntry(name: "Secondary Dark", color: theme.secondary.dark))
-
-        // Add accent colors
-        palette.append(PaletteEntry(name: "Accent", color: theme.accent.base))
-        palette.append(PaletteEntry(name: "Accent Light", color: theme.accent.light))
-        palette.append(PaletteEntry(name: "Accent Dark", color: theme.accent.dark))
-
-        // Add background colors
-        palette.append(PaletteEntry(name: "Background", color: theme.background.base))
-        palette.append(PaletteEntry(name: "Background Light", color: theme.background.light))
-        palette.append(PaletteEntry(name: "Background Dark", color: theme.background.dark))
-
-        // Add text colors
-        palette.append(PaletteEntry(name: "Text", color: theme.text.base))
-        palette.append(PaletteEntry(name: "Text Light", color: theme.text.light))
-        palette.append(PaletteEntry(name: "Text Dark", color: theme.text.dark))
-
-        // Add status colors
+        palette.reserveCapacity(18)
+        func append(_ name: String, _ variants: ThemeColorSet) {
+            palette.append(PaletteEntry(name: name, color: variants.base))
+            palette.append(PaletteEntry(name: "\(name) Light", color: variants.light))
+            palette.append(PaletteEntry(name: "\(name) Dark", color: variants.dark))
+        }
+        append("Primary", theme.primary)
+        append("Secondary", theme.secondary)
+        append("Accent", theme.accent)
+        append("Background", theme.background)
+        append("Text", theme.text)
         palette.append(PaletteEntry(name: "Success", color: theme.status.success))
         palette.append(PaletteEntry(name: "Warning", color: theme.status.warning))
         palette.append(PaletteEntry(name: "Error", color: theme.status.error))

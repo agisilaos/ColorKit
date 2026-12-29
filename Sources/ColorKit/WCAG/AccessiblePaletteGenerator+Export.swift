@@ -29,10 +29,7 @@ public extension AccessiblePaletteGenerator {
         to format: PaletteExportFormat,
         paletteName: String
     ) -> Data? {
-        let entries = palette.enumerated().map { index, color in
-            PaletteExporter.PaletteEntry(name: "Color \(index + 1)", color: color)
-        }
-
+        let entries = PaletteExporter.createPalette(from: palette)
         return PaletteExporter.export(
             palette: entries,
             to: format,

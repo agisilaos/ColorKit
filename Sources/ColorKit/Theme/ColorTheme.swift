@@ -213,13 +213,15 @@ public struct ColorTheme: Equatable, Hashable, Sendable {
         warning: Color = .yellow,
         error: Color = .red
     ) {
-        self.name = name
-        self.primary = ThemeColorSet.from(base: primary)
-        self.secondary = ThemeColorSet.from(base: secondary)
-        self.accent = ThemeColorSet.from(base: accent)
-        self.background = ThemeColorSet.from(base: background)
-        self.text = ThemeColorSet.from(base: text)
-        self.status = StatusColorSet(success: success, warning: warning, error: error)
+        self.init(
+            name: name,
+            primary: .from(base: primary),
+            secondary: .from(base: secondary),
+            accent: .from(base: accent),
+            background: .from(base: background),
+            text: .from(base: text),
+            status: StatusColorSet(success: success, warning: warning, error: error)
+        )
     }
 }
 
