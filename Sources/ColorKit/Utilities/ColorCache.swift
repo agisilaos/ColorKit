@@ -27,7 +27,7 @@ public final class ColorCache: @unchecked Sendable {
     /// The shared instance for app-wide caching
     public static let shared = ColorCache()
 
-    /// Maximum number of entries to store in each cache
+    /// Default entry limit for caches.
     private let maxCacheSize = 100
 
     private final class Components<Value: Sendable>: Sendable {
@@ -59,7 +59,8 @@ public final class ColorCache: @unchecked Sendable {
     init() {
         // Set cache limits
         labCache.countLimit = maxCacheSize
-        hslCache.countLimit = maxCacheSize
+        // One palette search can visit three initial colors, 100 trials and seven fallbacks.
+        hslCache.countLimit = 110
         luminanceCache.countLimit = maxCacheSize
         contrastRatioCache.countLimit = maxCacheSize
         blendedColorCache.countLimit = maxCacheSize
@@ -276,15 +277,17 @@ public final class ColorCache: @unchecked Sendable {
         return spaces
     }()
 
+    private static let extendedSRGB = supportedSpaces[CGColorSpace.extendedSRGB as String]
+
     private static func identity(of cgColor: CGColor?) -> (space: CGColorSpace, components: [CGFloat])? {
-        guard let cgColor,
-              let space = cgColor.colorSpace,
-              let name = space.name,
+        guard let cgColor, let space = cgColor.colorSpace,
+              let components = cgColor.components,
+              components.allSatisfy({ $0.isFinite }) else { return nil }
+        if space === extendedSRGB, components.count == 4 { return (space, components) }
+        guard let name = space.name,
               let supportedSpace = supportedSpaces[name as String],
               CFEqual(space, supportedSpace),
-              let components = cgColor.components,
-              components.count == supportedSpace.numberOfComponents + 1,
-              components.allSatisfy({ $0.isFinite }) else { return nil }
+              components.count == supportedSpace.numberOfComponents + 1 else { return nil }
         return (supportedSpace, components)
     }
 
@@ -299,6 +302,7 @@ public final class ColorCache: @unchecked Sendable {
     final class ColorKey: NSObject {
         private let space: ObjectIdentifier
         private let bits: SIMD4<UInt64>
+        private let cachedHash: Int
 
         init?(_ color: Color) {
             guard let (canonical, channels) = ColorCache.identity(of: color.cgColor),
@@ -309,9 +313,10 @@ public final class ColorCache: @unchecked Sendable {
                 values[index] = Double(channels[index]).bitPattern
             }
             bits = values
+            cachedHash = values.hashValue
         }
 
-        override var hash: Int { bits.hashValue }
+        override var hash: Int { cachedHash }
 
         override func isEqual(_ object: Any?) -> Bool {
             guard let other = object as? ColorKey else { return false }
@@ -332,8 +337,8 @@ public final class ColorCache: @unchecked Sendable {
 
         override func isEqual(_ object: Any?) -> Bool {
             guard let other = object as? ContrastKey else { return false }
-            return (first == other.first && second == other.second)
-                || (first == other.second && second == other.first)
+            return (first.isEqual(other.first) && second.isEqual(other.second))
+                || (first.isEqual(other.second) && second.isEqual(other.first))
         }
     }
 

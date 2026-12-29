@@ -205,12 +205,16 @@ final class ColorCacheIntegrationTests: XCTestCase {
         let colors = generator.generatePalette(from: seed, using: &random)
         let cache = ColorCache.shared
         let lightness = hsl.lightness < 0.5 ? hsl.lightness + 0.4 : hsl.lightness - 0.4
+        let saturation = min(1, hsl.saturation + 0.1)
+        let extreme: CGFloat = hsl.lightness < 0.5 ? 0.9 : 0.1
         var samples: [(Color, Double)] = []
+        var trialHSL: [(Color, ColorCache.HSL)] = []
         for _ in 0..<100 {
             let shift = Double.random(in: 0.2...0.8, using: &replay)
+            let hue = (hsl.hue + shift).truncatingRemainder(dividingBy: 1)
             let proposal = Color(
-                hue: (hsl.hue + shift).truncatingRemainder(dividingBy: 1),
-                saturation: min(1, hsl.saturation + 0.1),
+                hue: hue,
+                saturation: saturation,
                 lightness: max(0.1, min(0.9, lightness))
             )
             // NSCache may evict entries. Check every retained value, even for
@@ -218,19 +222,28 @@ final class ColorCacheIntegrationTests: XCTestCase {
             if let ratio = cache.getCachedContrastRatio(for: seed, with: proposal) {
                 samples.append((proposal, ratio))
             }
+            let fallback = Color(hue: hue, saturation: saturation, lightness: extreme)
+            for color in [proposal, fallback] {
+                if let cached = cache.getCachedHSLComponents(for: color) {
+                    trialHSL.append((color, cached))
+                }
+            }
         }
         XCTAssertEqual(random, replay)
         XCTAssertFalse(samples.isEmpty)
-        let cachedHSL = colors.map { $0.hslComponents() }
+        XCTAssertFalse(trialHSL.isEmpty)
+        for color in colors {
+            trialHSL.append((color, try XCTUnwrap(color.hslComponents())))
+        }
         cache.clearCache()
         for (proposal, ratio) in samples {
             XCTAssertEqual(ratio.bitPattern, seed.wcagContrastRatio(with: proposal).bitPattern)
         }
-        for (color, cached) in zip(colors, cachedHSL) {
+        for (color, cached) in trialHSL {
             let actual = try XCTUnwrap(color.hslComponents())
-            XCTAssertEqual(cached?.hue, actual.hue)
-            XCTAssertEqual(cached?.saturation, actual.saturation)
-            XCTAssertEqual(cached?.lightness, actual.lightness)
+            XCTAssertEqual(cached.hue.bitPattern, actual.hue.bitPattern)
+            XCTAssertEqual(cached.saturation.bitPattern, actual.saturation.bitPattern)
+            XCTAssertEqual(cached.lightness.bitPattern, actual.lightness.bitPattern)
         }
     }
 

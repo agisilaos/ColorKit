@@ -466,7 +466,7 @@ private struct PaletteSearch {
     /// Reuse the proposal's resolved channels when contrast and HSL both miss.
     /// Both paths use the same platform conversion as the public color methods.
     private struct Swatch {
-        typealias Channels = (red: Double, green: Double, blue: Double, alpha: Double)
+        typealias Channels = AppearanceResolvedSRGBA.Components
 
         let color: Color
         let key: ColorCache.ColorKey?
