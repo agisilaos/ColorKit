@@ -181,7 +181,7 @@ func selectFromAnotherActor(name: String, manager: ThemeManager) async -> Bool {
 The manager remains an `ObservableObject`. Both `currentTheme` and
 `availableThemes` are published, so theme pickers update after successful
 registration even when the selection stays unchanged. Rejected duplicate names
-do not publish a registry change. iOS 14 and macOS 12 remain supported.
+do not publish a registry change. iOS 15 and macOS 12 remain supported.
 
 ### Theme Components
 

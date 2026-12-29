@@ -25,7 +25,7 @@ the log's parent directory must already exist. This requires a single platform.
 Examples:
   scripts/run_tests.sh
   scripts/run_tests.sh --results-dir TestResults
-  scripts/run_tests.sh iOS 'platform=iOS Simulator,name=iPhone 17,OS=26.5'
+  scripts/run_tests.sh iOS 'platform=iOS Simulator,name=iPhone 17,OS=27.2'
   scripts/run_tests.sh macOS 'platform=macOS,arch=arm64' -skipMacroValidation
   scripts/run_tests.sh --log-file macOS.log macOS 'platform=macOS'
 
@@ -113,7 +113,7 @@ mkdir -p "$results_parent" || exit 1
 results_dir=$(mktemp -d "$results_parent/run.XXXXXX") || exit 1
 printf 'Test artifacts: %s\n' "$results_dir"
 
-ios_destination=${COLORKIT_IOS_DESTINATION:-'platform=iOS Simulator,name=iPhone 17,OS=26.5'}
+ios_destination=${COLORKIT_IOS_DESTINATION:-'platform=iOS Simulator,name=iPhone 17,OS=27.2'}
 macos_destination=${COLORKIT_MACOS_DESTINATION:-'platform=macOS,arch=arm64'}
 shared_suites=(ColorCacheIntegrationTests ThemeManagerIntegrationTests)
 parallel_options=()

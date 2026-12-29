@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CLIENTS = "Compatibility/Clients"
 PLATFORMS = {
     "macOS": ("macosx", "generic/platform=macOS", "Debug", "macosx12.0"),
-    "iOS": ("iphonesimulator", "generic/platform=iOS Simulator", "Debug-iphonesimulator", "ios14.0-simulator"),
+    "iOS": ("iphonesimulator", "generic/platform=iOS Simulator", "Debug-iphonesimulator", "ios15.0-simulator"),
 }
 BUILD_SETTINGS = ["SWIFT_VERSION=6", "SWIFT_TREAT_WARNINGS_AS_ERRORS=NO", "CODE_SIGNING_ALLOWED=NO",
                   "ONLY_ACTIVE_ARCH=NO"]

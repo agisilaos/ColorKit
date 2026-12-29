@@ -60,7 +60,7 @@ public struct ColorSpaceInspectorView: View {
 
                 Text(hex ?? "Hex unavailable")
                     .font(.system(.body, design: .monospaced))
-                    .applyTextSelection()
+                    .textSelection(.enabled)
             }
         }
     }
@@ -74,7 +74,7 @@ public struct ColorSpaceInspectorView: View {
                         Text(row.units).font(.caption).foregroundColor(.secondary)
                         Text(row.detail)
                             .font(.system(.body, design: .monospaced))
-                            .applyTextSelection()
+                            .textSelection(.enabled)
                     }
                     .accessibilityElement(children: .combine)
                 }

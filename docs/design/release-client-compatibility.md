@@ -24,6 +24,12 @@ First prove that the original client fixture compiles against the exact 3.0.0 re
 
 Extend coverage with separate fixtures that also compile against their claimed release. Later releases add protection for newly introduced APIs. Initial coverage includes method references, exhaustive switches, public initializers, and representative workflows.
 
+### Current deployment targets
+
+Starting with 3.2.2, the [ADR 0013 exception](../adr/0013-preserve-shipped-3x-client-contracts.md#deployment-target-exception-for-322)
+raises the minimum iOS client target to 15. CI uses Xcode 27.3 to check the
+preserved clients at iOS 15 and macOS 12. The original fixtures remain unchanged.
+
 ### Initial toolchain and platforms
 
 Use the existing pinned CI toolchain, Xcode 26.5, for the first milestone on iOS and macOS. Compile clients at the package's declared minimum deployment targets, iOS 14 and macOS 12. The package declares Swift tools 6.0; the local Xcode 26.5 installation reports Swift 6.3.2.

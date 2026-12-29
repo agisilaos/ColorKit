@@ -188,7 +188,7 @@ public struct GradientPreview: View {
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         Text(generateCode())
-                            .applyTextSelection()
+                            .textSelection(.enabled)
                             .font(.system(.body, design: .monospaced))
                             .padding()
                             .background(Color.secondary.opacity(0.1))

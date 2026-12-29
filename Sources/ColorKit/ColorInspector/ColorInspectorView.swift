@@ -57,7 +57,7 @@ public struct ColorInspectorView: View {
 
                     Text(presentation.hexValue ?? "Hex unavailable")
                         .font(.system(.body, design: .monospaced))
-                        .applyTextSelection()
+                        .textSelection(.enabled)
                 }
             }
 
@@ -71,7 +71,7 @@ public struct ColorInspectorView: View {
 
                 Text(presentation.rgbText)
                     .font(.system(.body, design: .monospaced))
-                    .applyTextSelection()
+                    .textSelection(.enabled)
             }
 
             // HSL values
@@ -82,7 +82,7 @@ public struct ColorInspectorView: View {
 
                 Text(presentation.hslText)
                     .font(.system(.body, design: .monospaced))
-                    .applyTextSelection()
+                    .textSelection(.enabled)
             }
 
             // Contrast information
@@ -96,7 +96,7 @@ public struct ColorInspectorView: View {
 
                     Text(presentation.contrast.ratioText)
                         .font(.system(.body, design: .monospaced))
-                        .applyTextSelection()
+                        .textSelection(.enabled)
 
                     if let ratio = presentation.contrast.ratio {
                         ContrastBadges(ratio: ratio)
@@ -124,17 +124,6 @@ extension Color {
         #else
         Color.white
         #endif
-    }
-}
-
-extension View {
-    @ViewBuilder
-    func applyTextSelection() -> some View {
-        if #available(iOS 15.0, macOS 12.0, *) {
-            self.textSelection(.enabled)
-        } else {
-            self
-        }
     }
 }
 

@@ -5,7 +5,7 @@
 
 Conversión de colores, evaluación del contraste y temas adaptables para SwiftUI.
 
-**Swift 6+ · iOS 14+ · macOS 12+**
+**Swift 6+ · iOS 15+ · macOS 12+**
 
 [English](README.md) | **Español**
 
@@ -27,6 +27,8 @@ https://github.com/agisilaos/ColorKit.git
 ```
 
 Añade el producto de biblioteca **ColorKit** al target que lo importará.
+
+Si tu app aún admite iOS 14, fija la versión de ColorKit en 3.2.1 (versión exacta).
 
 ¿Actualizas un proyecto existente? Consulta la [guía de migración](MIGRATION.md) antes de cambiar el requisito de versión.
 

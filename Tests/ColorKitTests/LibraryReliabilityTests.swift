@@ -5,7 +5,7 @@ import Testing
 @MainActor
 struct LibraryReliabilityTests {
     @Test
-    func gradientSourceRetainsCustomPointsAndSupportsIOS14() throws {
+    func gradientSourceRetainsCustomPointsAndColors() throws {
         let source = try #require(GradientCodeGenerator.source(
             colors: [.black, .white],
             type: .linear,

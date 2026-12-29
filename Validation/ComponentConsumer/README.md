@@ -18,7 +18,7 @@ light/dark appearance capture. Failed checks exit unsuccessfully. It remeasures
 candidate contrast and distance through public APIs without fixing a strategy's
 candidate or requiring every valid request to meet its target.
 
-Compile the same consumer, including its UIKit capture path, for iOS 14 or later:
+Compile the same consumer, including its UIKit capture path, for iOS 15 or later:
 
 ```sh
 cd Validation/ComponentConsumer

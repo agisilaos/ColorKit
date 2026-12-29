@@ -8,10 +8,10 @@ Before proposing work, apply the [north star and scope rules](docs/NORTH_STAR.md
 
 1. Fork and clone the repository.
 2. Create a branch beginning with `feature/`, `fix/`, `refactor/`, or `chore/`.
-3. Select Xcode 26.5 to match the build and documentation CI jobs.
+3. Select Xcode 27.3 to match the build and documentation CI jobs.
 4. Install SwiftLint with `brew install swiftlint`.
 
-The library requires Swift tools 6.0, iOS 14, and macOS 12. Examples may have higher requirements; check their own READMEs. See [Package.swift](Package.swift) for the library configuration.
+The library requires Swift tools 6.0, iOS 15, and macOS 12. Examples may have higher requirements; check their own READMEs. See [Package.swift](Package.swift) for the library configuration.
 
 ## Implement and document
 
@@ -44,7 +44,7 @@ Optional local check: `python3 scripts/check_readme_parity.py` compares bilingua
 
 Parity is a heuristic, not a Swift parser or translation validator. It ignores ordinary string contents and line comments; review literal values and semantic translation manually. Pi users can also invoke `/readme-parity`.
 
-Run these from the repository root with Xcode 26.5 selected. These commands cover the current CI jobs:
+Run these from the repository root with Xcode 27.3 selected. These commands cover the current CI jobs:
 
 ```sh
 swiftlint lint --strict
@@ -64,7 +64,7 @@ CI configuration lives in [.github/workflows/ci.yml](.github/workflows/ci.yml). 
 
 ### Platform tests and diagnostics
 
-The zero-argument test runner performs iOS and macOS tests with parallel testing enabled, followed by serialized shared-state suites on each platform. The pinned iOS destination is iPhone 17 with iOS 26.5.
+The zero-argument test runner performs iOS and macOS tests with parallel testing enabled, followed by serialized shared-state suites on each platform. The pinned iOS destination is iPhone 17 with iOS 27.2.
 
 Keep destinations and the shared-suite list in [scripts/run_tests.sh](scripts/run_tests.sh), not duplicated in CI. Override `COLORKIT_IOS_DESTINATION`, `COLORKIT_MACOS_DESTINATION`, or `COLORKIT_DERIVED_DATA` for local needs.
 
@@ -74,7 +74,7 @@ Build storage defaults to `.build/xcode`. Each matrix run retains logs and resul
 
 For targeted runs, use `scripts/run_tests.sh --help`. Explicit single-destination runs support `--log-file`; create its parent directory first. CI retains test and compatibility artifacts for 14 days, including failed-run diagnostics.
 
-If a simulator is missing, check CI's “Show Xcode and Available Simulators” output and the [runner image inventory](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md).
+If a simulator is missing, check CI's “Show Xcode and Available Simulators” output and the [runner image inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md).
 
 ### Compatibility and performance
 

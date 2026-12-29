@@ -4,7 +4,7 @@ import os.lock
 // Each description type has its own single entry. Only access the entry under
 // the lock. A miss can be formatted independently of other readers.
 final class ColorDescriptionCache<Value: Sendable>: @unchecked Sendable {
-    // The unfair lock needs a stable address, including on iOS 14 and macOS 12.
+    // The unfair lock needs a stable address, including on iOS 15 and macOS 12.
     private let lock = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
     private var entry: (value: Value, text: String)?
 

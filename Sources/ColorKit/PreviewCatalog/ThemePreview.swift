@@ -186,7 +186,7 @@ public struct ThemePreview: View {
                             accent: accentColor
                         ) ?? "Code unavailable: choose colors that resolve to finite sRGB components.")
                             .font(.system(.body, design: .monospaced))
-                            .applyTextSelection()
+                            .textSelection(.enabled)
                             .padding()
                             .background(Color.secondary.opacity(0.1))
                             .cornerRadius(8)

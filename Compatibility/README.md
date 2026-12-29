@@ -3,7 +3,7 @@
 Run `python3 scripts/check_compatibility.py` from any working directory. It builds
 ColorKit and checks preserved clients against both the original release and the
 current code on macOS and iOS Simulator, with Swift 6 language mode and client
-minimum deployment targets of macOS 12 and iOS 14. Library builds use their package's
+minimum deployment targets of macOS 12 and iOS 15. Library builds use their package's
 actual deployment requirements, so raising those requirements can fail the old client.
 The checker also compares the complete public ColorKit API, including deprecated
 declarations. Runtime behavior is checked by `scripts/run_tests.sh`.

@@ -154,7 +154,7 @@ public struct ColorAnimationPreview: View {
                 .frame(height: 200)
             Text(colors.current.hexString() ?? "Hex unavailable")
                 .font(.system(.title2, design: .monospaced))
-                .applyTextSelection()
+                .textSelection(.enabled)
         }
         .padding()
         .background(Color.secondary.opacity(0.1))

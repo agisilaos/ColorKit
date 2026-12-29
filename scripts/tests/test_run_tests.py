@@ -57,7 +57,7 @@ class TestRunnerContract(unittest.TestCase):
         suites = ["ColorCacheIntegrationTests", "ThemeManagerIntegrationTests"]
         for index, call in enumerate(calls):
             destination = call[call.index("-destination") + 1]
-            self.assertEqual(destination, "platform=iOS Simulator,name=iPhone 17,OS=26.5"
+            self.assertEqual(destination, "platform=iOS Simulator,name=iPhone 17,OS=27.2"
                              if index % 2 == 0 else "platform=macOS,arch=arm64")
             serial = index >= 2
             self.assertEqual(call[call.index("-parallel-testing-enabled") + 1],

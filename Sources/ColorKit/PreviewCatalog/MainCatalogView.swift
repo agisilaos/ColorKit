@@ -46,7 +46,7 @@ public struct MainCatalogView: View {
                 }
             }
             .navigationTitle("ColorKit Catalog")
-            .searchableIfAvailable(text: $searchText, prompt: "Search features")
+            .searchable(text: $searchText, prompt: "Search features")
         }
     }
 
@@ -191,15 +191,4 @@ private struct FeatureRow: View {
 
 #Preview {
     MainCatalogView()
-}
-
-extension View {
-    @ViewBuilder
-    func searchableIfAvailable(text: Binding<String>, prompt: String) -> some View {
-        if #available(iOS 15.0, *) {
-            self.searchable(text: text, prompt: prompt)
-        } else {
-            self
-        }
-    }
 }
