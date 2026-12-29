@@ -453,7 +453,7 @@ private struct PaletteSearch {
             // the generated swatch is known to be opaque by construction.
             var channels: Swatch.Channels?
             let ratio = ColorCache.shared.contrastRatio(between: key, and: proposalKey) {
-                let rgb = proposal.color.rgbaComponents()
+                let rgb = proposal.channels() ?? (red: 0, green: 0, blue: 0, alpha: 0)
                 channels = rgb
                 let other = SRGBColorConversion.wcagRelativeLuminance((rgb.red, rgb.green, rgb.blue))
                 return SRGBColorConversion.contrastRatio(luminance, other)
@@ -464,21 +464,58 @@ private struct PaletteSearch {
     }
 
     /// Reuse the proposal's resolved channels when contrast and HSL both miss.
-    /// Both paths use the same platform conversion as the public color methods.
+    /// Only generated, opaque colors can use the fixed sRGB conversion.
     private struct Swatch {
         typealias Channels = AppearanceResolvedSRGBA.Components
 
         let color: Color
+        #if os(macOS)
+        // Limit this shortcut to systems checked for bitwise parity with AppKit.
+        // A rounding difference can change which proposals pass the contrast threshold.
+        private static let sRGB: CGColorSpace? = {
+            let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+            #if arch(arm64)
+            let verified = [27]
+            #elseif arch(x86_64)
+            let verified = [15, 26]
+            #else
+            let verified: [Int] = []
+            #endif
+            guard verified.contains(major) else { return nil }
+            return CGColorSpace(name: CGColorSpace.sRGB)
+        }()
+
+        private let source: CGColor?
+        #endif
         let key: ColorCache.ColorKey?
 
         init(hue: CGFloat, saturation: CGFloat, lightness: CGFloat) {
             color = Color(hue: hue, saturation: saturation, lightness: lightness)
+            #if os(macOS)
+            source = color.cgColor
+            key = ColorCache.ColorKey(cgColor: source)
+            #else
             key = ColorCache.ColorKey(color)
+            #endif
+        }
+
+        func channels() -> Channels? {
+            #if os(macOS)
+            // AppKit resolves into bounded sRGB. Reading the source components
+            // directly would skip the conversion and change the rounding.
+            if let source, source.colorSpace === ResolvedSRGBA.extendedSpace,
+               let target = Self.sRGB,
+               let rgb = source.converted(to: target, intent: .defaultIntent, options: nil)?.components,
+               rgb.count == 4 {
+                return (Double(rgb[0]), Double(rgb[1]), Double(rgb[2]), Double(rgb[3]))
+            }
+            #endif
+            return AppearanceResolvedSRGBA.resolve(color)
         }
 
         func resolved(reusing components: Channels? = nil) -> (Color, HSL?) {
             let hsl = ColorCache.shared.hsl(for: key) {
-                guard let rgba = components ?? AppearanceResolvedSRGBA.resolve(color) else { return nil }
+                guard let rgba = components ?? channels() else { return nil }
                 return SRGBColorConversion.appearanceHSL(rgba)
             }
             return (color, hsl)

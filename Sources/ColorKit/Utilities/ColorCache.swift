@@ -304,8 +304,12 @@ public final class ColorCache: @unchecked Sendable {
         private let bits: SIMD4<UInt64>
         private let cachedHash: Int
 
-        init?(_ color: Color) {
-            guard let (canonical, channels) = ColorCache.identity(of: color.cgColor),
+        convenience init?(_ color: Color) {
+            self.init(cgColor: color.cgColor)
+        }
+
+        init?(cgColor: CGColor?) {
+            guard let (canonical, channels) = ColorCache.identity(of: cgColor),
                   channels.count <= SIMD4<UInt64>.scalarCount else { return nil }
             space = ObjectIdentifier(canonical)
             var values = SIMD4<UInt64>()
