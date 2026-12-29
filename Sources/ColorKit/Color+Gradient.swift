@@ -424,26 +424,24 @@ private struct ColorRamp {
     let space: GradientColorSpace
 
     // A hit (including a caller-provided override) needs no endpoint conversions.
+    private let startKey: ColorCache.ColorKey?
+    private let endKey: ColorCache.ColorKey?
+    private let token: String
     private lazy var interpolate = prepare()
 
     init(start: Color, end: Color, space: GradientColorSpace) {
         self.start = start
         self.end = end
         self.space = space
+        startKey = ColorCache.ColorKey(start)
+        endKey = ColorCache.ColorKey(end)
+        token = space.cacheToken
     }
 
     mutating func sample(_ amount: CGFloat) -> Color {
-        let cache = ColorCache.shared
-        if let cached = cache.getCachedInterpolatedColor(
-            color1: start, with: end, amount: amount, colorSpace: space.cacheToken
-        ) {
-            return cached
-        }
-        let result = interpolate(amount)
-        cache.cacheInterpolatedColor(
-            color1: start, with: end, amount: amount, colorSpace: space.cacheToken, result: result
-        )
-        return result
+        guard amount.isFinite, let startKey, let endKey else { return interpolate(amount) }
+        let key = ColorCache.OperationKey(startKey, endKey, token: token, amount: Double(amount).bitPattern)
+        return ColorCache.shared.interpolatedColor(for: key) { interpolate(amount) }
     }
 
     private func prepare() -> (CGFloat) -> Color {
@@ -452,33 +450,40 @@ private struct ColorRamp {
             return { [start] _ in start }
         }
 
-        if space == .lab, let from = start.labComponents(resolving: first), let to = end.labComponents(resolving: last) {
+        let alphaSpan = last.alpha - first.alpha
+        if space == .lab,
+           let from = start.labComponents(resolving: first, key: startKey),
+           let to = end.labComponents(resolving: last, key: endKey) {
+            let span = (l: to.L - from.L, a: to.a - from.a, b: to.b - from.b)
             return { amount in
-                let lightness = from.L + (to.L - from.L) * amount
-                let a = from.a + (to.a - from.a) * amount
-                let b = from.b + (to.b - from.b) * amount
-                let alpha = first.alpha + (last.alpha - first.alpha) * amount
+                let lightness = from.L + span.l * amount
+                let a = from.a + span.a * amount
+                let b = from.b + span.b * amount
+                let alpha = first.alpha + alphaSpan * amount
                 return Color(L: lightness, a: a, b: b).opacity(alpha)
             }
         }
 
+        let red = last.red - first.red
+        let green = last.green - first.green
+        let blue = last.blue - first.blue
         return { amount in
             Color(
                 .sRGB,
-                red: first.red + (last.red - first.red) * amount,
-                green: first.green + (last.green - first.green) * amount,
-                blue: first.blue + (last.blue - first.blue) * amount,
-                opacity: first.alpha + (last.alpha - first.alpha) * amount
+                red: first.red + red * amount,
+                green: first.green + green * amount,
+                blue: first.blue + blue * amount,
+                opacity: first.alpha + alphaSpan * amount
             )
         }
     }
 
     private func prepareHSL() -> ((CGFloat) -> Color)? {
         guard let first = AppearanceResolvedSRGBA.resolve(start),
-              let last = AppearanceResolvedSRGBA.resolve(end),
-              let from = start.hslComponents(resolving: first),
-              let to = end.hslComponents(resolving: last) else { return nil }
-
+              let last = AppearanceResolvedSRGBA.resolve(end) else { return nil }
+        let cache = ColorCache.shared
+        guard let from = cache.hsl(for: startKey, compute: { SRGBColorConversion.appearanceHSL(first) }),
+              let to = cache.hsl(for: endKey, compute: { SRGBColorConversion.appearanceHSL(last) }) else { return nil }
         var hue1 = from.hue
         var hue2 = to.hue
         if abs(hue2 - hue1) > 0.5 {
@@ -488,11 +493,15 @@ private struct ColorRamp {
                 hue1 += 1
             }
         }
-        return { amount in
-            let hue = fmod(hue1 + (hue2 - hue1) * amount, 1)
-            let saturation = from.saturation + (to.saturation - from.saturation) * amount
-            let lightness = from.lightness + (to.lightness - from.lightness) * amount
-            let alpha = first.alpha + (last.alpha - first.alpha) * amount
+        let hueSpan = hue2 - hue1
+        let saturationSpan = to.saturation - from.saturation
+        let lightnessSpan = to.lightness - from.lightness
+        let alphaSpan = last.alpha - first.alpha
+        return { [hue1] amount in
+            let hue = fmod(hue1 + hueSpan * amount, 1)
+            let saturation = from.saturation + saturationSpan * amount
+            let lightness = from.lightness + lightnessSpan * amount
+            let alpha = first.alpha + alphaSpan * amount
             return Color(hue: hue, saturation: saturation, lightness: lightness).opacity(alpha)
         }
     }

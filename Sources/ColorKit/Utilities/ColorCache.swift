@@ -38,11 +38,11 @@ public final class ColorCache: @unchecked Sendable {
         }
     }
 
-    private let labCache = NSCache<NSString, Components<(L: CGFloat, a: CGFloat, b: CGFloat)>>()
+    private let labCache = NSCache<ColorKey, Components<LAB>>()
     private let hslCache = NSCache<ColorKey, Components<HSL>>()
 
     /// Cache for WCAG luminance values
-    private let luminanceCache = NSCache<NSString, NSNumber>()
+    private let luminanceCache = NSCache<ColorKey, NSNumber>()
 
     /// Cache for WCAG contrast ratios
     private let contrastRatioCache = NSCache<ContrastKey, NSNumber>()
@@ -52,8 +52,8 @@ public final class ColorCache: @unchecked Sendable {
     #elseif canImport(UIKit)
     private typealias PlatformColor = UIColor
     #endif
-    private let blendedColorCache = NSCache<NSString, PlatformColor>()
-    private let interpolatedColorCache = NSCache<NSString, PlatformColor>()
+    private let blendedColorCache = NSCache<OperationKey, PlatformColor>()
+    private let interpolatedColorCache = NSCache<OperationKey, PlatformColor>()
 
     /// Creates an independent cache for internal use and tests.
     init() {
@@ -71,13 +71,13 @@ public final class ColorCache: @unchecked Sendable {
 
     /// Gets cached LAB components for a color, or nil if not cached
     func getCachedLABComponents(for color: Color) -> (L: CGFloat, a: CGFloat, b: CGFloat)? {
-        guard let key = cacheKey(for: color) else { return nil }
+        guard let key = ColorKey(color) else { return nil }
         return labCache.object(forKey: key)?.value
     }
 
     /// Caches LAB components for a color
     func cacheLABComponents(for color: Color, L: CGFloat, a: CGFloat, b: CGFloat) {
-        guard let key = cacheKey(for: color) else { return }
+        guard let key = ColorKey(color) else { return }
         labCache.setObject(Components((L, a, b)), forKey: key)
     }
 
@@ -98,10 +98,22 @@ public final class ColorCache: @unchecked Sendable {
     typealias HSL = (hue: CGFloat, saturation: CGFloat, lightness: CGFloat)
 
     func hsl(for key: ColorKey?, compute: () -> HSL?) -> HSL? {
+        components(in: hslCache, for: key, compute: compute)
+    }
+
+    typealias LAB = (L: CGFloat, a: CGFloat, b: CGFloat)
+
+    func lab(for key: ColorKey?, compute: () -> LAB?) -> LAB? {
+        components(in: labCache, for: key, compute: compute)
+    }
+
+    private func components<Value>(
+        in cache: NSCache<ColorKey, Components<Value>>, for key: ColorKey?, compute: () -> Value?
+    ) -> Value? {
         guard let key else { return compute() }
-        if let cached = hslCache.object(forKey: key) { return cached.value }
+        if let cached = cache.object(forKey: key) { return cached.value }
         guard let value = compute() else { return nil }
-        hslCache.setObject(Components(value), forKey: key)
+        cache.setObject(Components(value), forKey: key)
         return value
     }
 
@@ -113,17 +125,22 @@ public final class ColorCache: @unchecked Sendable {
         return value
     }
 
+    func luminance(for color: Color, compute: () -> Double) -> Double {
+        guard let key = ColorKey(color) else { return compute() }
+        if let cached = luminanceCache.object(forKey: key) { return cached.doubleValue }
+        let value = compute()
+        luminanceCache.setObject(NSNumber(value: value), forKey: key)
+        return value
+    }
+
     // MARK: - WCAG Caching
 
     /// Get cached luminance for a color
     /// - Parameter color: The color to get cached luminance for
     /// - Returns: The cached luminance value if available, nil otherwise
     public func getCachedLuminance(for color: Color) -> Double? {
-        guard let key = cacheKey(for: color) else { return nil }
-        if let cachedValue = luminanceCache.object(forKey: key) {
-            return cachedValue.doubleValue
-        }
-        return nil
+        guard let key = ColorKey(color) else { return nil }
+        return luminanceCache.object(forKey: key)?.doubleValue
     }
 
     /// Cache luminance for a color
@@ -131,7 +148,7 @@ public final class ColorCache: @unchecked Sendable {
     ///   - color: The color to cache luminance for
     ///   - luminance: The luminance value to cache
     public func cacheLuminance(for color: Color, luminance: Double) {
-        guard let key = cacheKey(for: color) else { return }
+        guard let key = ColorKey(color) else { return }
         luminanceCache.setObject(NSNumber(value: luminance), forKey: key)
     }
 
@@ -142,10 +159,7 @@ public final class ColorCache: @unchecked Sendable {
     /// - Returns: The cached contrast ratio if available, nil otherwise
     public func getCachedContrastRatio(for color1: Color, with color2: Color) -> Double? {
         guard let key = contrastCacheKey(for: color1, with: color2) else { return nil }
-        if let cachedValue = contrastRatioCache.object(forKey: key) {
-            return cachedValue.doubleValue
-        }
-        return nil
+        return contrastRatioCache.object(forKey: key)?.doubleValue
     }
 
     /// Cache contrast ratio between two colors
@@ -199,7 +213,7 @@ public final class ColorCache: @unchecked Sendable {
     public func getCachedBlendedColor(color1: Color, with color2: Color, blendMode: String) -> Color? {
         guard let key = blendCacheKey(for: color1, with: color2, blendMode: blendMode) else { return nil }
 
-        return blendedColorCache.object(forKey: key).map { Color($0) }
+        return blendedColor(for: key)
     }
 
     /// Cache blended color
@@ -210,10 +224,10 @@ public final class ColorCache: @unchecked Sendable {
     ///   - result: The resulting blended color
     public func cacheBlendedColor(color1: Color, with color2: Color, blendMode: String, result: Color) {
         guard let key = blendCacheKey(for: color1, with: color2, blendMode: blendMode) else { return }
-        cacheColor(result, in: blendedColorCache, forKey: key)
+        storeBlend(result, for: key)
     }
 
-    private func cacheColor(_ color: Color, in cache: NSCache<NSString, PlatformColor>, forKey key: NSString) {
+    private func cacheColor(_ color: Color, in cache: NSCache<OperationKey, PlatformColor>, forKey key: OperationKey) {
         guard let cgColor = color.cgColor else { return }
 
         #if canImport(AppKit)
@@ -291,13 +305,7 @@ public final class ColorCache: @unchecked Sendable {
         return (supportedSpace, components)
     }
 
-    private func cacheKey(for color: Color) -> NSString? {
-        guard let (space, components) = Self.identity(of: color.cgColor), let name = space.name else { return nil }
-        let componentBits = components.map { String(Double($0).bitPattern, radix: 16) }
-        return "\(name):\(componentBits.joined(separator: ","))" as NSString
-    }
-
-    // HSL and contrast share one exact identity per trial color. Use the canonical
+    // All caches use one exact identity per color. Use the canonical
     // supported space and raw channel bits, including alpha and signed zero.
     final class ColorKey: NSObject {
         private let space: ObjectIdentifier
@@ -319,6 +327,7 @@ public final class ColorCache: @unchecked Sendable {
             bits = values
             // Combine the four fixed lanes directly, avoiding generic SIMD hashing.
             var hasher = Hasher()
+            hasher.combine(space)
             hasher.combine(values.x)
             hasher.combine(values.y)
             hasher.combine(values.z)
@@ -347,7 +356,10 @@ public final class ColorCache: @unchecked Sendable {
             self.second = second
         }
 
-        override var hash: Int { first.hash ^ second.hash }
+        override var hash: Int {
+            // Order-independent, without collapsing every self-pair to zero.
+            first.hash &+ second.hash
+        }
 
         override func isEqual(_ object: Any?) -> Bool {
             guard let other = object as? ContrastKey else { return false }
@@ -361,17 +373,58 @@ public final class ColorCache: @unchecked Sendable {
         return ContrastKey(first, second)
     }
 
-    private func blendCacheKey(for color1: Color, with color2: Color, blendMode: String) -> NSString? {
-        guard let key1 = cacheKey(for: color1),
-              let key2 = cacheKey(for: color2) else { return nil }
-        return "\(key1)|\(key2)|\(blendMode)" as NSString
+    // Unlike contrast, these operations depend on endpoint order. Keep the
+    // exact UTF-8 spelling of caller-supplied tokens (NSString key semantics).
+    final class OperationKey: NSObject {
+        let start: ColorKey
+        let end: ColorKey
+        let token: String
+        let amount: UInt64?
+        private let cachedHash: Int
+        override var hash: Int { cachedHash }
+
+        init(_ start: ColorKey, _ end: ColorKey, token: String, amount: UInt64? = nil) {
+            self.start = start
+            self.end = end
+            self.token = token
+            self.amount = amount
+            var hasher = Hasher()
+            hasher.combine(start.hash)
+            hasher.combine(end.hash)
+            hasher.combine(token)
+            hasher.combine(amount)
+            cachedHash = hasher.finalize()
+        }
+
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let other = object as? OperationKey else { return false }
+            return amount == other.amount && start.matches(other.start) && end.matches(other.end)
+                && token.utf8.elementsEqual(other.token.utf8)
+        }
     }
 
-    private func interpolationCacheKey(for color1: Color, with color2: Color, amount: CGFloat, colorSpace: String) -> NSString? {
-        guard amount.isFinite,
-              let key1 = cacheKey(for: color1),
-              let key2 = cacheKey(for: color2) else { return nil }
-        let amountBits = String(Double(amount).bitPattern, radix: 16)
-        return "\(key1)|\(key2)|\(amountBits)|\(colorSpace)" as NSString
+    func blendCacheKey(for color1: Color, with color2: Color, blendMode: String) -> OperationKey? {
+        guard let first = ColorKey(color1), let second = ColorKey(color2) else { return nil }
+        return OperationKey(first, second, token: blendMode)
+    }
+
+    func blendedColor(for key: OperationKey) -> Color? {
+        blendedColorCache.object(forKey: key).map { Color($0) }
+    }
+
+    func storeBlend(_ result: Color, for key: OperationKey) {
+        cacheColor(result, in: blendedColorCache, forKey: key)
+    }
+
+    private func interpolationCacheKey(for color1: Color, with color2: Color, amount: CGFloat, colorSpace: String) -> OperationKey? {
+        guard amount.isFinite, let first = ColorKey(color1), let second = ColorKey(color2) else { return nil }
+        return OperationKey(first, second, token: colorSpace, amount: Double(amount).bitPattern)
+    }
+
+    func interpolatedColor(for key: OperationKey, compute: () -> Color) -> Color {
+        if let cached = interpolatedColorCache.object(forKey: key) { return Color(cached) }
+        let result = compute()
+        cacheColor(result, in: interpolatedColorCache, forKey: key)
+        return result
     }
 }

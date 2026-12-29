@@ -117,7 +117,7 @@ public struct ColorSpaceConverter {
             hsb: hsb,
             cmyk: cmyk,
             lab: lab,
-            xyz: (x: xyz.x * 100, y: xyz.y * 100, z: xyz.z * 100)
+            xyz: ResolvedSRGBA.percentages(xyz)
         )
     }
 }
@@ -154,7 +154,7 @@ enum SRGBColorConversion {
     }
 
     static func linearRGB(_ rgb: RGB) -> RGB {
-        (wcagLinearized(rgb.red), wcagLinearized(rgb.green), wcagLinearized(rgb.blue))
+        (ResolvedSRGBA.linearized(rgb.red), ResolvedSRGBA.linearized(rgb.green), ResolvedSRGBA.linearized(rgb.blue))
     }
 
     static func lab(from xyz: (x: Double, y: Double, z: Double)) -> (l: Double, a: Double, b: Double) {
@@ -168,13 +168,6 @@ enum SRGBColorConversion {
         let fz = transform(xyz.z / d65.z)
 
         return (l: 116 * fy - 16, a: 500 * (fx - fy), b: 200 * (fy - fz))
-    }
-
-    static func wcagContrastRatio(
-        between first: (red: Double, green: Double, blue: Double),
-        and second: (red: Double, green: Double, blue: Double)
-    ) -> Double {
-        contrastRatio(wcagRelativeLuminance(first), wcagRelativeLuminance(second))
     }
 
     static func contrastRatio(_ firstLuminance: Double, _ secondLuminance: Double) -> Double {
@@ -191,11 +184,5 @@ enum SRGBColorConversion {
 
     static func luminance(linear: RGB) -> Double {
         0.2126 * linear.red + 0.7152 * linear.green + 0.0722 * linear.blue
-    }
-
-    static func wcagLinearized(_ component: Double) -> Double {
-        component <= 0.04045
-            ? component / 12.92
-            : pow((component + 0.055) / 1.055, 2.4)
     }
 }

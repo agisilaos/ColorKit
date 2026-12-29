@@ -18,14 +18,23 @@ struct BudgetedEnhancement {
         let original = ResolvedSRGBA.resolve(color)
         let budget = configuration.maxPerceptualDistance
         let comparable = original?.isComparable == true && AccessibilityEnhancer.Configuration.isValidDistanceBudget(budget)
+        // A comparable foreground is opaque, so its contrast and LAB conversion
+        // can share the same linear channels. Keep compositing for translucent inputs.
+        let linear = comparable && background != nil ? original.map { SRGBColorConversion.linearRGB($0.rgb) } : nil
+        let ratio: Double?
+        if let linear, let background {
+            ratio = SRGBColorConversion.contrastRatio(SRGBColorConversion.luminance(linear: linear), background.luminance)
+        } else {
+            ratio = background?.measure(original)?.ratio
+        }
         initial = ColorAccessibilityResult(
             color: color,
             targetLevel: configuration.targetLevel,
-            contrastRatio: background?.measure(original)?.ratio,
+            contrastRatio: ratio,
             perceptualDistance: comparable ? 0 : nil,
             maximumPerceptualDistance: budget
         )
-        originalLAB = initial.status == .bestEffort && budget > 0 ? Color.comparisonLAB(original) : nil
+        originalLAB = initial.status == .bestEffort && budget > 0 ? linear.map { ColorComparisonCalculator.lab(linear: $0) } : nil
     }
 
     // Only the strategy and direction vary between trials for a given input.
@@ -33,23 +42,28 @@ struct BudgetedEnhancement {
         guard let originalLAB, let background, let budget = initial.maximumPerceptualDistance else { return nil }
         var passing: Selection?
         var bestEffort = Selection(result: initial, lab: originalLAB)
+        let minimum = initial.minimumContrastRatio
+        let rankByDistance = configuration.strategy == .minimumChange
         func examine(_ candidate: Color) {
-            let resolved = ResolvedSRGBA.resolve(candidate)
-            guard let candidateLAB = Color.comparisonLAB(resolved) else { return }
+            guard let resolved = ResolvedSRGBA.resolve(candidate), resolved.isComparable else { return }
+            let linear = SRGBColorConversion.linearRGB(resolved.rgb)
+            let contrast = SRGBColorConversion.contrastRatio(
+                SRGBColorConversion.luminance(linear: linear), background.luminance
+            )
+            let meetsTarget = contrast >= minimum
+            // A failing color cannot displace a pass or a higher-contrast fallback.
+            // Keep ties: distance is the secondary ordering criterion.
+            if !meetsTarget {
+                guard passing == nil, contrast >= (bestEffort.result.contrastRatio ?? 0) else { return }
+            }
+            let candidateLAB = ColorComparisonCalculator.lab(linear: linear)
             let distance = CIEDE2000.difference(between: originalLAB, and: candidateLAB)
-            guard distance <= budget, let contrast = background.measure(resolved)?.ratio else { return }
-
-            let meetsTarget = contrast >= initial.minimumContrastRatio
-            if meetsTarget {
-                if let passing {
-                    guard configuration.strategy == .minimumChange,
-                          distance < (passing.result.perceptualDistance ?? .infinity) else { return }
-                }
-            } else {
+            guard distance <= budget else { return }
+            if let passing {
+                guard rankByDistance, distance < (passing.result.perceptualDistance ?? .infinity) else { return }
+            } else if !meetsTarget {
                 let best = bestEffort.result
-                guard contrast > (best.contrastRatio ?? 0) || (
-                    contrast == best.contrastRatio && distance < (best.perceptualDistance ?? .infinity)
-                ) else { return }
+                if contrast == best.contrastRatio, distance >= (best.perceptualDistance ?? .infinity) { return }
             }
             let result = ColorAccessibilityResult(
                 color: candidate,
@@ -72,9 +86,9 @@ struct BudgetedEnhancement {
         ) { candidate in
             examine(candidate)
             // Only minimumChange ranks later passes by distance.
-            return passing != nil && configuration.strategy != .minimumChange
+            return passing != nil && !rankByDistance
         }
-        if passing == nil || configuration.strategy == .minimumChange {
+        if passing == nil || rankByDistance {
             examine(fallback)
         }
         return passing ?? bestEffort

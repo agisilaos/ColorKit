@@ -143,7 +143,6 @@ public extension Color {
     ///   - lightness: The lightness value (0.0-1.0), representing how bright or dark the color is
     init(hue: CGFloat, saturation: CGFloat, lightness: CGFloat) {
         // Clamp values to valid ranges
-        let clampedHue = fmod(max(0, hue), 1.0)
         let clampedSaturation = max(0, min(1, saturation))
         let clampedLightness = max(0, min(1, lightness))
 
@@ -152,11 +151,13 @@ public extension Color {
             self.init(red: clampedLightness, green: clampedLightness, blue: clampedLightness)
             return
         }
-        let x = c * (1 - abs(fmod(clampedHue * 6, 2) - 1))
+        let nonnegativeHue = max(0, hue)
+        let sector = (nonnegativeHue < 1 ? nonnegativeHue : fmod(nonnegativeHue, 1)) * 6
+        let x = c * (1 - abs(fmod(sector, 2) - 1))
         let m = clampedLightness - c / 2
 
         let (r, g, b): (CGFloat, CGFloat, CGFloat)
-        switch clampedHue * 6 {
+        switch sector {
         case 0..<1: (r, g, b) = (c, x, 0)
         case 1..<2: (r, g, b) = (x, c, 0)
         case 2..<3: (r, g, b) = (0, c, x)

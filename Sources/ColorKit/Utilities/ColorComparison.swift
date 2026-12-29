@@ -53,14 +53,8 @@ public extension Color {
     private static func comparisonIssues(for resolved: ResolvedSRGBA?) -> [ColorComparisonInputIssue] {
         guard let resolved else { return [.unresolved] }
 
-        var issues: [ColorComparisonInputIssue] = []
-        if resolved.alpha != 1 {
-            issues.append(.translucent)
-        }
-        if !resolved.isInSRGBGamut {
-            issues.append(.outOfSRGBGamut)
-        }
-        return issues
+        if resolved.isInSRGBGamut { return resolved.alpha == 1 ? [] : [.translucent] }
+        return resolved.alpha == 1 ? [.outOfSRGBGamut] : [.translucent, .outOfSRGBGamut]
     }
 
     /// Retains the legacy comparison call shape, but not its numeric results.
@@ -90,8 +84,8 @@ public extension Color {
             (firstRGB.red, firstRGB.green, firstRGB.blue), (secondRGB.red, secondRGB.green, secondRGB.blue)
         )
 
-        let firstHSL = hslComponents(resolving: first.resolved) ?? (hue: 0, saturation: 0, lightness: 0)
-        let secondHSL = other.hslComponents(resolving: second.resolved) ?? (hue: 0, saturation: 0, lightness: 0)
+        let firstHSL = first.hsl ?? (hue: 0, saturation: 0, lightness: 0)
+        let secondHSL = second.hsl ?? (hue: 0, saturation: 0, lightness: 0)
         let hslDifference = ColorComparisonCalculator.hslDifference(
             (Double(firstHSL.hue), Double(firstHSL.saturation), Double(firstHSL.lightness)),
             (Double(secondHSL.hue), Double(secondHSL.saturation), Double(secondHSL.lightness))
@@ -119,7 +113,7 @@ public extension Color {
 
 // MARK: - Authoritative Calculation
 
-private enum ColorComparisonCalculator {
+enum ColorComparisonCalculator {
     static func rgbDifference(
         _ first: (red: Double, green: Double, blue: Double),
         _ second: (red: Double, green: Double, blue: Double)
@@ -140,6 +134,16 @@ private enum ColorComparisonCalculator {
     }
 
     static func difference(first: ResolvedSRGBA, second: ResolvedSRGBA) -> ColorDifference {
+        if first.sameRGB(as: second) {
+            return ColorDifference(
+                rgbDifference: (0, 0, 0),
+                hslDifference: (0, 0, 0),
+                perceptualDifference: 0,
+                perceptualDifferenceMetric: .ciede2000,
+                contrastRatio: 1,
+                wcagComplianceLevels: []
+            )
+        }
         let firstRGB = first.rgb
         let secondRGB = second.rgb
         let firstHSL = SRGBColorConversion.hsl(from: firstRGB)
@@ -161,6 +165,7 @@ private enum ColorComparisonCalculator {
     }
 
     static func perceptualDistance(first: ResolvedSRGBA, second: ResolvedSRGBA) -> Double {
+        if first.sameRGB(as: second) { return 0 }
         let firstLAB = lab(first)
         let secondLAB = lab(second)
         return CIEDE2000.difference(between: firstLAB, and: secondLAB)
@@ -170,7 +175,7 @@ private enum ColorComparisonCalculator {
         lab(linear: SRGBColorConversion.linearRGB(snapshot.rgb))
     }
 
-    private static func lab(linear: SRGBColorConversion.RGB) -> LABColor {
+    static func lab(linear: SRGBColorConversion.RGB) -> LABColor {
         let xyz = ResolvedSRGBA.xyzFromLinearRGB(linear.red, linear.green, linear.blue)
         let components = SRGBColorConversion.lab(from: xyz)
         return LABColor(lightness: components.l, a: components.a, b: components.b)
@@ -178,5 +183,9 @@ private enum ColorComparisonCalculator {
 }
 
 extension ResolvedSRGBA {
+    func sameRGB(as other: Self) -> Bool {
+        red == other.red && green == other.green && blue == other.blue
+    }
+
     var isComparable: Bool { alpha == 1 && isInSRGBGamut }
 }

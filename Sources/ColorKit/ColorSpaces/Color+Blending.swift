@@ -106,9 +106,9 @@ public extension Color {
             return self
         }
 
-        let cacheMode = amount >= 1 ? mode.cacheToken : nil
-        if let cacheMode,
-           let cached = ColorCache.shared.getCachedBlendedColor(color1: self, with: color, blendMode: cacheMode) {
+        let cache = ColorCache.shared
+        let key = amount >= 1 ? cache.blendCacheKey(for: self, with: color, blendMode: mode.cacheToken) : nil
+        if let key, let cached = cache.blendedColor(for: key) {
             return cached
         }
 
@@ -120,7 +120,7 @@ public extension Color {
             return self
         }
 
-        let mixed = mode.blend(base: (base.red, base.green, base.blue), blend: (blend.red, blend.green, blend.blue))
+        let mixed = mode.blend(base: base.blendChannels, blend: blend.blendChannels)
         let rgb = base.mixing(mixed, amount: max(0, min(1, amount)), alpha: blend.alpha)
         guard Float(rgb.r).isFinite, Float(rgb.g).isFinite, Float(rgb.b).isFinite else {
             // SwiftUI narrows channels to Float. Keep these out of the platform color cache.
@@ -128,9 +128,7 @@ public extension Color {
         }
         let resultColor = Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b, opacity: base.alpha)
 
-        if let cacheMode {
-            ColorCache.shared.cacheBlendedColor(color1: self, with: color, blendMode: cacheMode, result: resultColor)
-        }
+        if let key { cache.storeBlend(resultColor, for: key) }
 
         return resultColor
     }

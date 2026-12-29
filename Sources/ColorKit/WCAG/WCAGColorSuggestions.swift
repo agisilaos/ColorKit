@@ -122,10 +122,15 @@ public struct WCAGColorSuggestions {
     public func generateSuggestions(preserveHue: Bool = true) -> [Color] {
         // Return original if already compliant
         let base = LegacyContrastColor(baseColor)
+        let target = LegacyContrastColor(targetColor)
+        let minimum = targetLevel.minimumRatio
+        if base.ratio(with: target) >= minimum { return [targetColor] }
+        guard let hsl = target.hsl else { return [targetColor] }
+
+        let luminance = base.luminance
         func passes(_ color: Color) -> Bool {
-            base.ratio(with: color) >= targetLevel.minimumRatio
+            base.ratio(with: LegacyContrastColor(color), firstLuminance: luminance) >= minimum
         }
-        guard !passes(targetColor), let hsl = targetColor.hslComponents() else { return [targetColor] }
         let darker = baseColor.needsDarkerForeground
         if preserveHue, let match = lightnessMatch(from: hsl, needsDarkening: darker, passes: passes) {
             return [match]

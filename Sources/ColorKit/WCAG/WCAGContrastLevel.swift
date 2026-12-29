@@ -82,9 +82,7 @@ public enum WCAGContrastLevel: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .AALarge:
             return 3.0
-        case .AA:
-            return 4.5
-        case .AAALarge:
+        case .AA, .AAALarge:
             return 4.5
         case .AAA:
             return 7.0
@@ -119,7 +117,16 @@ public enum WCAGContrastLevel: String, CaseIterable, Identifiable, Sendable {
 }
 
 extension WCAGContrastLevel {
+    // Declaration order is ascending by threshold. Equal thresholds pass together.
+    static let prefixes: [[Self]] = {
+        let levels = allCases
+        return (0...levels.count).map { Array(levels.prefix($0)) }
+    }()
+
     static func passing(at ratio: Double) -> [Self] {
-        allCases.filter { ratio >= $0.minimumRatio }
+        for levels in prefixes.reversed() {
+            if let highest = levels.last, ratio >= highest.minimumRatio { return levels }
+        }
+        return []
     }
 }

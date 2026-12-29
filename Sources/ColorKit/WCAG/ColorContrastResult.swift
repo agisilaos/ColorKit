@@ -144,7 +144,7 @@ enum StrictWCAGContrast {
     ///
     /// - Returns: The luminance, or `nil` when the color does not resolve strictly.
     static func luminance(of color: Color) -> Double? {
-        guard let resolved = ResolvedSRGBA.resolve(color), resolved.isInSRGBGamut else { return nil }
+        guard let resolved = ResolvedSRGBA.bounded(color) else { return nil }
         return SRGBColorConversion.wcagRelativeLuminance(resolved.rgb)
     }
 
@@ -157,7 +157,7 @@ enum StrictWCAGContrast {
     }
 
     static func measure(resolvedForeground: ResolvedSRGBA?, resolvedBackground: ResolvedSRGBA?) -> ColorContrastResult {
-        if let measurement = Background(resolvedBackground)?.measure(resolvedForeground) {
+        if let resolvedForeground, let measurement = Background(resolvedBackground)?.measure(resolvedForeground) {
             return .available(measurement)
         }
         return .unavailable(ContrastIssues(
@@ -181,7 +181,9 @@ enum StrictWCAGContrast {
             let value: Double
             switch foreground.alpha {
             case 0: value = luminance
-            case 1: value = SRGBColorConversion.wcagRelativeLuminance(foreground.rgb)
+            case 1:
+                value = foreground.sameRGB(as: color)
+                    ? luminance : SRGBColorConversion.wcagRelativeLuminance(foreground.rgb)
             default: value = SRGBColorConversion.wcagRelativeLuminance(composite(foreground, over: color))
             }
             return ContrastMeasurement(
@@ -195,10 +197,9 @@ enum StrictWCAGContrast {
     private static func issues(for resolved: ResolvedSRGBA?, asBackground: Bool) -> [ContrastInputIssue] {
         guard let resolved else { return [.unresolved] }
 
-        var issues: [ContrastInputIssue] = []
-        if !resolved.isInSRGBGamut { issues.append(.outOfSRGBGamut) }
-        if asBackground, resolved.alpha != 1 { issues.append(.translucentBackground) }
-        return issues
+        let translucent = asBackground && resolved.alpha != 1
+        if resolved.isInSRGBGamut { return translucent ? [.translucentBackground] : [] }
+        return translucent ? [.outOfSRGBGamut, .translucentBackground] : [.outOfSRGBGamut]
     }
 
     /// Composites a foreground over an opaque background so its opacity is measured.

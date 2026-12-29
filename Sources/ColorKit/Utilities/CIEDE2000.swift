@@ -21,21 +21,25 @@ enum CIEDE2000 {
             return 0
         }
 
+        let meanLightness = (first.lightness + second.lightness) / 2
+        let squaredOffset = pow(meanLightness - 50, 2)
+        let lightnessWeight = 1 + (0.015 * squaredOffset) / sqrt(20 + squaredOffset)
+        let lightnessTerm = (second.lightness - first.lightness) / lightnessWeight
+        if first.a == 0, first.b == 0, second.a == 0, second.b == 0 {
+            return sqrt(pow(lightnessTerm, 2))
+        }
+
         let firstChroma = hypot(first.a, first.b)
         let secondChroma = hypot(second.a, second.b)
         let meanChroma = (firstChroma + secondChroma) / 2
-        let compensation = 0.5 * (1 - chromaFactor(meanChroma))
+        let compensation = 1 + 0.5 * (1 - chromaFactor(meanChroma))
 
-        let adjustedFirstA = (1 + compensation) * first.a
-        let adjustedSecondA = (1 + compensation) * second.a
+        let adjustedFirstA = compensation * first.a
+        let adjustedSecondA = compensation * second.a
         let adjustedFirstChroma = hypot(adjustedFirstA, first.b)
         let adjustedSecondChroma = hypot(adjustedSecondA, second.b)
-        let meanLightness = (first.lightness + second.lightness) / 2
         let meanAdjustedChroma = (adjustedFirstChroma + adjustedSecondChroma) / 2
-        let squaredOffset = pow(meanLightness - 50, 2)
-        let lightnessWeight = 1 + (0.015 * squaredOffset) / sqrt(20 + squaredOffset)
         let chromaWeight = 1 + 0.045 * meanAdjustedChroma
-        let lightnessTerm = (second.lightness - first.lightness) / lightnessWeight
         let chromaTerm = (adjustedSecondChroma - adjustedFirstChroma) / chromaWeight
         let squaredDistance = pow(lightnessTerm, 2) + pow(chromaTerm, 2)
 
@@ -44,10 +48,11 @@ enum CIEDE2000 {
         guard product != 0 else { return sqrt(squaredDistance) }
         let firstHue = hueDegrees(a: adjustedFirstA, b: first.b)
         let secondHue = hueDegrees(a: adjustedSecondA, b: second.b)
-        let hueAngleDifference = adjustedHueAngleDifference(firstHue: firstHue, secondHue: secondHue)
+        let delta = secondHue - firstHue
+        let hueAngleDifference = adjustedHueAngleDifference(delta)
         guard hueAngleDifference != 0 else { return sqrt(squaredDistance) }
         let hueDifference = 2 * sqrt(product) * sin(degreesToRadians(hueAngleDifference / 2))
-        let meanHue = adjustedMeanHue(firstHue: firstHue, secondHue: secondHue)
+        let meanHue = adjustedMeanHue(sum: firstHue + secondHue, delta: delta)
 
         let hueWeight = 1
             - 0.17 * cos(degreesToRadians(meanHue - 30))
@@ -74,11 +79,7 @@ enum CIEDE2000 {
         return degrees >= 0 ? degrees : degrees + 360
     }
 
-    private static func adjustedHueAngleDifference(
-        firstHue: Double,
-        secondHue: Double
-    ) -> Double {
-        let difference = secondHue - firstHue
+    private static func adjustedHueAngleDifference(_ difference: Double) -> Double {
         if abs(difference) <= 180 {
             return difference
         } else if difference > 180 {
@@ -88,12 +89,8 @@ enum CIEDE2000 {
         }
     }
 
-    private static func adjustedMeanHue(
-        firstHue: Double,
-        secondHue: Double
-    ) -> Double {
-        let sum = firstHue + secondHue
-        if abs(firstHue - secondHue) <= 180 {
+    private static func adjustedMeanHue(sum: Double, delta: Double) -> Double {
+        if abs(delta) <= 180 {
             return sum / 2
         } else if sum < 360 {
             return (sum + 360) / 2

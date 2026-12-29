@@ -57,7 +57,7 @@ public extension Color {
     ///           yellow (0.0-1.0), and key/black (0.0-1.0), or `nil` if
     ///           conversion fails.
     func cmykComponents() -> (cyan: CGFloat, magenta: CGFloat, yellow: CGFloat, key: CGFloat)? {
-        guard let rgba = ResolvedSRGBA.resolve(self), rgba.isInSRGBGamut else { return nil }
+        guard let rgba = ResolvedSRGBA.bounded(self) else { return nil }
         let r = rgba.red
         let g = rgba.green
         let b = rgba.blue

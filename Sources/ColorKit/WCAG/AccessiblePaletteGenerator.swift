@@ -372,11 +372,13 @@ private struct PaletteSearch {
     mutating func generate<R: RandomNumberGenerator>(using random: inout R) -> [Color] {
         let size = configuration.paletteSize
         guard colors.count < size else { return colors }
-        for color in colors {
+        let source = seed.hslComponents()
+        if let source { accepted.append(source) }
+        for color in colors.dropFirst() {
             if let hsl = color.hslComponents() { accepted.append(hsl) }
         }
 
-        if let source = seed.hslComponents() {
+        if let source {
             let trials = Trials(seed: seed, source: source, minimumRatio: configuration.minimumContrastRatio)
             for _ in 0..<Self.attemptLimit {
                 let shift = Double.random(in: 0.2...0.8, using: &random)
@@ -482,7 +484,7 @@ private struct PaletteSearch {
             let verified: [Int] = []
             #endif
             guard verified.contains(major) else { return nil }
-            return CGColorSpace(name: CGColorSpace.sRGB)
+            return ResolvedSRGBA.standardSpace
         }()
 
         private let source: CGColor?

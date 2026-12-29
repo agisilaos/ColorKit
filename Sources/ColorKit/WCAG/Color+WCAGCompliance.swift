@@ -74,19 +74,10 @@ public extension Color {
     /// - Returns: The relative luminance value between 0 (darkest) and 1 (brightest)
     func wcagRelativeLuminance() -> Double {
         // Check cache first
-        if let cachedLuminance = ColorCache.shared.getCachedLuminance(for: self) {
-            return cachedLuminance
+        ColorCache.shared.luminance(for: self) {
+            let rgba = rgbaComponents()
+            return SRGBColorConversion.wcagRelativeLuminance((rgba.red, rgba.green, rgba.blue))
         }
-
-        let rgba = self.rgbaComponents()
-        let luminance = SRGBColorConversion.wcagRelativeLuminance(
-            (red: rgba.red, green: rgba.green, blue: rgba.blue)
-        )
-
-        // Cache the result
-        ColorCache.shared.cacheLuminance(for: self, luminance: luminance)
-
-        return luminance
     }
 
     /// Calculates the contrast ratio between this color and another color.
@@ -238,17 +229,22 @@ struct LegacyContrastColor {
         key = ColorCache.ColorKey(color)
     }
 
+    var hsl: ColorCache.HSL? {
+        ColorCache.shared.hsl(for: key) { resolved.map(SRGBColorConversion.appearanceHSL) }
+    }
+
     func ratio(with other: Color) -> Double {
         ratio(with: LegacyContrastColor(other))
     }
 
-    func ratio(with other: Self) -> Double {
+    var luminance: Double {
+        SRGBColorConversion.wcagRelativeLuminance((rgba.red, rgba.green, rgba.blue))
+    }
+
+    func ratio(with other: Self, firstLuminance: Double? = nil, secondLuminance: Double? = nil) -> Double {
         guard rgba.alpha >= 1, other.rgba.alpha >= 1 else { return 1 }
         func compute() -> Double {
-            SRGBColorConversion.wcagContrastRatio(
-                between: (rgba.red, rgba.green, rgba.blue),
-                and: (other.rgba.red, other.rgba.green, other.rgba.blue)
-            )
+            SRGBColorConversion.contrastRatio(firstLuminance ?? luminance, secondLuminance ?? other.luminance)
         }
         guard let key, let second = other.key else { return compute() }
         return ColorCache.shared.contrastRatio(between: key, and: second, compute: compute)

@@ -172,8 +172,8 @@ private struct BoundedColorConversion {
         let minimum = min(r, g, b)
         let chroma = maximum - minimum
         let lightness = (maximum + minimum) / 2
-        let hue = ResolvedSRGBA.hue(of: rgb.rgb, maximum: maximum, chroma: chroma)
-            .truncatingRemainder(dividingBy: 1)
+        let turns = ResolvedSRGBA.hue(of: rgb.rgb, maximum: maximum, chroma: chroma)
+        let hue = turns < 1 ? turns : turns.truncatingRemainder(dividingBy: 1)
         let denominator = lightness > 0.5 ? (1 - maximum) + (1 - minimum) : maximum + minimum
         hsl = HSLComponents(hue: hue, saturation: chroma == 0 ? 0 : chroma / denominator, lightness: lightness)
         hsb = HSBComponents(hue: hue, saturation: maximum == 0 ? 0 : chroma / maximum, brightness: maximum)
@@ -193,15 +193,15 @@ private enum ComponentConversion {
     static func xyz(_ rgb: ResolvedSRGBA) -> Result<XYZComponents, ColorConversionIssue> {
         func linearize(_ channel: CGFloat) -> Double {
             let value = Double(channel)
-            let magnitude = abs(value)
-            return magnitude <= 0.04045 ? value / 12.92
-                : (value < 0 ? -1 : 1) * pow((magnitude + 0.055) / 1.055, 2.4)
+            // Extended sRGB mirrors the positive transfer curve below zero.
+            return value < 0 ? -ResolvedSRGBA.linearized(-value)
+                : ResolvedSRGBA.linearized(value)
         }
         let r = linearize(rgb.red)
         let g = linearize(rgb.green)
         let b = linearize(rgb.blue)
-        let normalized = ResolvedSRGBA.xyzFromLinearRGB(r, g, b)
-        let xyz = XYZComponents(x: normalized.x * 100, y: normalized.y * 100, z: normalized.z * 100)
+        let scaled = ResolvedSRGBA.percentages(ResolvedSRGBA.xyzFromLinearRGB(r, g, b))
+        let xyz = XYZComponents(x: scaled.x, y: scaled.y, z: scaled.z)
         guard xyz.x.isFinite, xyz.y.isFinite, xyz.z.isFinite else { return .failure(.nonfiniteResult) }
         return .success(xyz)
     }

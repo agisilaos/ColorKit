@@ -23,6 +23,12 @@ struct EnhancementCandidateSearch {
         }
     }
 
+    private static let hslStepLimit = 20
+
+    private func rotate(_ hue: CGFloat) -> CGFloat {
+        fmod(hue + 0.02, 1.0)
+    }
+
     private func nextLightness(_ value: CGFloat, darker: Bool) -> CGFloat {
         darker ? max(0, value - 0.05) : min(1, value + 0.05)
     }
@@ -42,14 +48,14 @@ struct EnhancementCandidateSearch {
 
         // Determine if we need to make the color lighter or darker
         let needDarker = backgroundColor.needsDarkerForeground
+        let endpoint: CGFloat = needDarker ? 0 : 1
 
         // If we prefer the opposite of what's needed, adjust saturation more
         let adjustLightness = needDarker == configuration.preferDarker
 
         // Adjust lightness and saturation in small steps
-        let maxSteps = 20
 
-        for _ in 0..<maxSteps {
+        for _ in 0..<Self.hslStepLimit {
             if adjustLightness {
                 // Adjust lightness
                 lightness = nextLightness(lightness, darker: needDarker)
@@ -66,7 +72,7 @@ struct EnhancementCandidateSearch {
                 return currentColor
             }
             // Later hue and saturation changes cannot change this endpoint.
-            if lightness == (needDarker ? 0 : 1) { break }
+            if lightness == endpoint { break }
 
             // If we've adjusted saturation a lot and still not meeting requirements, adjust lightness too
             if saturation > 0.9 && !adjustLightness {
@@ -92,16 +98,16 @@ struct EnhancementCandidateSearch {
 
         // Determine if we need to make the color lighter or darker
         let needDarker = backgroundColor.needsDarkerForeground
+        let endpoint: CGFloat = needDarker ? 0 : 1
 
         // Adjust hue and lightness in small steps
-        let maxSteps = 20
 
-        for _ in 0..<maxSteps {
+        for _ in 0..<Self.hslStepLimit {
             // Adjust lightness
             lightness = nextLightness(lightness, darker: needDarker)
 
             // Adjust hue slightly
-            hue = fmod(hue + 0.02, 1.0)
+            hue = rotate(hue)
 
             // Create the adjusted color
             let currentColor = Color(hue: hue, saturation: saturation, lightness: lightness)
@@ -111,7 +117,7 @@ struct EnhancementCandidateSearch {
                 return currentColor
             }
             // Later hue and saturation changes cannot change this endpoint.
-            if lightness == (needDarker ? 0 : 1) { break }
+            if lightness == endpoint { break }
         }
 
         // If we couldn't find a suitable color, fall back to black or white
@@ -131,14 +137,13 @@ struct EnhancementCandidateSearch {
         let lightness = hsl.lightness
 
         // Adjust hue and saturation in small steps
-        let maxSteps = 20
 
-        for _ in 0..<maxSteps {
+        for _ in 0..<Self.hslStepLimit {
             // Adjust saturation
             saturation = min(1, saturation + 0.05)
 
             // Adjust hue slightly
-            hue = fmod(hue + 0.02, 1.0)
+            hue = rotate(hue)
 
             // Create the adjusted color
             let currentColor = Color(hue: hue, saturation: saturation, lightness: lightness)

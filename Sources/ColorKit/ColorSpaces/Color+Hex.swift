@@ -62,7 +62,12 @@ public extension Color {
     init?(hex: String) {
         var packed: UInt32 = 0
         var digits = 0
-        for byte in hex.trimmingCharacters(in: .whitespacesAndNewlines).utf8 {
+        // Printable ASCII endpoints cannot be trimmed by Foundation.
+        let bytes = hex.utf8
+        let unpadded = bytes.first.map { (33...126).contains($0) } == true
+            && bytes.last.map { (33...126).contains($0) } == true
+        let input = unpadded ? hex : hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        for byte in input.utf8 {
             if byte == 35 { continue } // Preserve removal of '#' anywhere in the input.
             guard digits < 8, let value = Self.hexDigit(byte) else { return nil }
             packed = (packed << 4) | value
@@ -113,8 +118,7 @@ public extension Color {
     /// - Returns: A hexadecimal string in the format `#RRGGBBAA` representing
     ///           the color, or `nil` if conversion fails.
     func hexValue() -> String? {
-        guard let rgba = ResolvedSRGBA.resolve(self), rgba.isInSRGBGamut else { return nil }
-        return rgba.hexValue
+        ResolvedSRGBA.bounded(self)?.hexValue
     }
 
     /// Returns the hexadecimal representation of the color.
@@ -180,13 +184,6 @@ public extension Color {
     /// - Returns: A tuple containing the red, green, blue, and alpha components
     ///           as hexadecimal values, or `nil` if conversion fails.
     func hexComponents() -> (red: String, green: String, blue: String, alpha: String)? {
-        guard let rgba = ResolvedSRGBA.resolve(self), rgba.isInSRGBGamut else { return nil }
-
-        let bytes = rgba.hexUTF8
-        guard let red = String(bytes: bytes[1...2], encoding: .utf8),
-              let green = String(bytes: bytes[3...4], encoding: .utf8),
-              let blue = String(bytes: bytes[5...6], encoding: .utf8),
-              let alpha = String(bytes: bytes[7...8], encoding: .utf8) else { return nil }
-        return (red, green, blue, alpha)
+        ResolvedSRGBA.bounded(self)?.hexComponents
     }
 }

@@ -10,7 +10,7 @@ import AppKit
 /// A finite, nonlinear sRGB snapshot with unpremultiplied alpha.
 /// RGB may extend beyond 0–1; consumers decide whether that range is representable.
 struct ResolvedSRGBA {
-    private static let standardSpace = CGColorSpace(name: CGColorSpace.sRGB)
+    static let standardSpace = CGColorSpace(name: CGColorSpace.sRGB)
     static let extendedSpace = CGColorSpace(name: CGColorSpace.extendedSRGB)
 
     let red: CGFloat
@@ -39,6 +39,11 @@ struct ResolvedSRGBA {
     }
 
     /// Uses the same fixed resolution policy while retaining its first observable blocker.
+    static func bounded(_ color: Color) -> Self? {
+        guard let value = resolve(color), value.isInSRGBGamut else { return nil }
+        return value
+    }
+
     static func resolveResult(_ color: Color) -> Result<Self, ColorConversionIssue> {
         guard let source = color.cgColor else { return .failure(.unresolvedInput) }
         guard let space = source.colorSpace,
@@ -122,6 +127,16 @@ enum AppearanceResolvedSRGBA {
 }
 
 extension ResolvedSRGBA {
+    static func linearized(_ component: Double) -> Double {
+        component <= 0.04045
+            ? component / 12.92
+            : pow((component + 0.055) / 1.055, 2.4)
+    }
+
+    static func percentages(_ xyz: (x: Double, y: Double, z: Double)) -> (x: Double, y: Double, z: Double) {
+        (xyz.x * 100, xyz.y * 100, xyz.z * 100)
+    }
+
     static func xyzFromLinearRGB(_ r: Double, _ g: Double, _ b: Double) -> (x: Double, y: Double, z: Double) {
         (
             x: r * 0.4124564 + g * 0.3575761 + b * 0.1804375,
@@ -136,29 +151,26 @@ extension ResolvedSRGBA {
         (Double(red), Double(green), Double(blue))
     }
 
-    private static let digits = Array("0123456789ABCDEF".utf8)
+    // All 256 pairs are small ASCII strings, shared by component and full hex output.
+    private static let hexPairs: [String] = {
+        let digits = Array("0123456789ABCDEF".utf8)
+        return (0...255).map { value in
+            // swiftlint:disable:next optional_data_string_conversion
+            String(decoding: [digits[value >> 4], digits[value & 15]], as: UTF8.self)
+        }
+    }()
 
     // Callers check gamut before quantizing. Alpha is validated during resolution.
-    var hexUTF8: [UInt8] {
-        var bytes = [UInt8]()
-        bytes.reserveCapacity(9)
-        bytes.append(35)
-        func append(_ channel: CGFloat) {
-            let value = Int((channel * 255).rounded())
-            bytes.append(Self.digits[value >> 4])
-            bytes.append(Self.digits[value & 15])
+    var hexComponents: (red: String, green: String, blue: String, alpha: String) {
+        func pair(_ component: CGFloat) -> String {
+            Self.hexPairs[Int((component * 255).rounded())]
         }
-        append(red)
-        append(green)
-        append(blue)
-        append(alpha)
-        return bytes
+        return (pair(red), pair(green), pair(blue), pair(alpha))
     }
 
     var hexValue: String {
-        // Only ASCII digits and the leading hash are emitted.
-        // swiftlint:disable:next optional_data_string_conversion
-        String(decoding: hexUTF8, as: UTF8.self)
+        let hex = hexComponents
+        return "#\(hex.red)\(hex.green)\(hex.blue)\(hex.alpha)"
     }
 
     static func hue(

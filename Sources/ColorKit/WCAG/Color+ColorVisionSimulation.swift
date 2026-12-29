@@ -77,11 +77,10 @@ public extension Color {
     /// - Parameter deficiency: The color vision deficiency to simulate.
     /// - Returns: The simulated color in sRGB, or `nil` when the input cannot be resolved safely.
     func simulated(for deficiency: ColorVisionDeficiency) -> Color? {
-        guard let source = ResolvedSRGBA.resolve(self), source.isInSRGBGamut else { return nil }
+        guard let source = ResolvedSRGBA.bounded(self) else { return nil }
+        let linear = SRGBColorConversion.linearRGB(source.rgb)
         let transformed = deficiency.matrix.applying(
-            red: source.red.linearizedSRGB,
-            green: source.green.linearizedSRGB,
-            blue: source.blue.linearizedSRGB
+            red: CGFloat(linear.red), green: CGFloat(linear.green), blue: CGFloat(linear.blue)
         )
         return Color(
             .sRGB,
@@ -94,10 +93,6 @@ public extension Color {
 }
 
 private extension CGFloat {
-    var linearizedSRGB: Self {
-        CGFloat(SRGBColorConversion.wcagLinearized(Double(self)))
-    }
-
     var nonlinearSRGB: Self {
         SRGBColorConversion.encoded(self)
     }

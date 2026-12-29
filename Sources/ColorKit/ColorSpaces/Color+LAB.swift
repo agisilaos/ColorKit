@@ -99,19 +99,18 @@ public extension Color {
     }
 
     internal func labComponents(resolving source: @autoclosure () -> ResolvedSRGBA?) -> (L: CGFloat, a: CGFloat, b: CGFloat)? {
-        if let cachedComponents = ColorCache.shared.getCachedLABComponents(for: self) {
-            return cachedComponents
+        labComponents(resolving: source(), key: ColorCache.ColorKey(self))
+    }
+
+    internal func labComponents(
+        resolving source: @autoclosure () -> ResolvedSRGBA?, key: ColorCache.ColorKey?
+    ) -> ColorCache.LAB? {
+        ColorCache.shared.lab(for: key) {
+            guard let resolved = source() else { return nil }
+            let lab = SRGBColorConversion.lab(from: SRGBColorConversion.xyz(from: resolved.rgb))
+            guard lab.l.isFinite, lab.a.isFinite, lab.b.isFinite else { return nil }
+            return (CGFloat(lab.l), CGFloat(lab.a), CGFloat(lab.b))
         }
-
-        guard let resolved = source() else { return nil }
-        let xyz = SRGBColorConversion.xyz(from: resolved.rgb)
-        let lab = SRGBColorConversion.lab(from: xyz)
-        guard lab.l.isFinite, lab.a.isFinite, lab.b.isFinite else { return nil }
-        let result = (L: CGFloat(lab.l), a: CGFloat(lab.a), b: CGFloat(lab.b))
-
-        ColorCache.shared.cacheLABComponents(for: self, L: result.L, a: result.a, b: result.b)
-
-        return result
     }
 
     /// Creates a `Color` from LAB (L*, a*, b*) values.

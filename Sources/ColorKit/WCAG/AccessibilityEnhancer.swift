@@ -227,8 +227,10 @@ public class AccessibilityEnhancer {
     }
 
     private func adjusted(_ color: Color, against background: LegacyContrastColor, using config: Configuration) -> Color {
-        EnhancementCandidateSearch(configuration: config).candidate(for: color, against: background.color) {
-            LegacyContrastColor($0).ratio(with: background) >= config.targetLevel.minimumRatio
+        let luminance = background.luminance
+        let minimum = config.targetLevel.minimumRatio
+        return EnhancementCandidateSearch(configuration: config).candidate(for: color, against: background.color) {
+            LegacyContrastColor($0).ratio(with: background, secondLuminance: luminance) >= minimum
         }
     }
 
@@ -302,9 +304,18 @@ public class AccessibilityEnhancer {
 
         let background = LegacyContrastColor(backgroundColor)
         let meetsTarget = LegacyContrastColor(color).ratio(with: background) >= configuration.targetLevel.minimumRatio
+        // A passing color repeats for every strategy. Respect the legacy
+        // behavior of keeping duplicates when LAB is unavailable.
+        if meetsTarget, requestedCount == 1 || color.labComponents() != nil { return [color] }
         var variants: [Color] = []
         var accepted: [LegacyLAB] = []
-        for config in variantConfigurations {
+        let configs = variantConfigurations
+        let capacity = min(requestedCount, configs.count)
+        if capacity > 1 {
+            variants.reserveCapacity(capacity)
+            accepted.reserveCapacity(capacity)
+        }
+        for config in configs {
             let variant = meetsTarget ? color : adjusted(color, against: background, using: config)
             if requestedCount == 1 { return [variant] }
             if let lab = variant.labComponents() {
@@ -317,8 +328,10 @@ public class AccessibilityEnhancer {
         return variants
     }
 
-    private var variantConfigurations: some Sequence<Configuration> {
-        let strategies = AdjustmentStrategy.allCases
+    private static let strategies = AdjustmentStrategy.allCases
+
+    private var variantConfigurations: some Collection<Configuration> {
+        let strategies = Self.strategies
         return (0...strategies.count).lazy.map { [configuration] index in
             let last = index == strategies.count
             return Configuration(
@@ -352,8 +365,15 @@ public class AccessibilityEnhancer {
         let search = BudgetedEnhancement(color, against: backgroundColor, configuration: configuration)
         var variants: [ColorAccessibilityResult] = []
         var accepted: [LABColor] = []
-        for config in variantConfigurations {
+        let configs = variantConfigurations
+        let capacity = min(requestedCount, configs.count)
+        if capacity > 1 {
+            variants.reserveCapacity(capacity)
+            accepted.reserveCapacity(capacity)
+        }
+        for config in configs {
             guard let selection = search.selection(using: config) else { return [search.initial] }
+            if requestedCount == 1 { return [selection.result] }
             let lab = selection.lab
             guard accepted.allSatisfy({ CIEDE2000.difference(between: $0, and: lab) >= 5 }) else { continue }
             accepted.append(lab)

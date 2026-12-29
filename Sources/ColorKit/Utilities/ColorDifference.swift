@@ -170,11 +170,7 @@ public struct ColorDifference: Sendable {
     }
 
     private static let suffixes: [(levels: [WCAGContrastLevel], text: String)] = {
-        let levels = WCAGContrastLevel.allCases
-        return (0...levels.count).map { count in
-            let prefix = Array(levels.prefix(count))
-            return (prefix, suffix(for: prefix))
-        }
+        WCAGContrastLevel.prefixes.map { ($0, suffix(for: $0)) }
     }()
 
     private static func suffix(for levels: [WCAGContrastLevel]) -> String {

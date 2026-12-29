@@ -52,12 +52,9 @@ public extension Color {
             return .failure(.unavailableInputs(base: nil, blend: issue))
         }
 
-        var rgb = (r: base.red, g: base.green, b: base.blue)
+        var rgb = base.blendChannels
         if amount != 0, blend.alpha != 0 {
-            let mixed = mode.blend(
-                base: (base.red, base.green, base.blue),
-                blend: (blend.red, blend.green, blend.blue)
-            )
+            let mixed = mode.blend(base: rgb, blend: blend.blendChannels)
             guard mixed.r.isFinite, mixed.g.isFinite, mixed.b.isFinite else {
                 return .failure(.nonfiniteResult)
             }
@@ -69,6 +66,8 @@ public extension Color {
 }
 
 extension ResolvedSRGBA {
+    var blendChannels: BlendChannels { (red, green, blue) }
+
     // Core Graphics retains finite extended components beyond Float's range.
     func extendedColor(_ rgb: BlendChannels) -> Color? {
         guard rgb.r.isFinite, rgb.g.isFinite, rgb.b.isFinite,
