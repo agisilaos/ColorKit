@@ -19,8 +19,6 @@
 //  MIT License. See LICENSE file for details.
 
 import fenv_h
-import Foundation
-import os.lock
 
 /// Aggregate color representations without per-conversion availability.
 ///
@@ -44,45 +42,17 @@ public struct ColorComponents: Sendable {
     public var description: String {
         // Foundation observes the thread's rounding mode. Only reuse nearest-mode results.
         guard fegetround() == FE_TONEAREST else { return foundationDescription() }
-        return Self.descriptionCache.description(for: self)
+        if let text = Self.descriptionCache.lookup(matching: matches) { return text }
+        return cacheDescription()
     }
 
-    private static let descriptionCache = DescriptionCache()
+    private static let descriptionCache = ColorDescriptionCache<Self>()
 
-    // Keep at most one result. The lock protects the entry, never the formatting work.
-    private final class DescriptionCache: @unchecked Sendable {
-        // The unfair lock needs a stable address, including on iOS 14 and macOS 12.
-        private let lock = UnsafeMutablePointer<os_unfair_lock>.allocate(capacity: 1)
-        private var entry: (components: ColorComponents, text: String)?
-
-        init() {
-            lock.initialize(to: os_unfair_lock())
-        }
-
-        deinit {
-            lock.deinitialize(count: 1)
-            lock.deallocate()
-        }
-
-        func description(for components: ColorComponents) -> String {
-            os_unfair_lock_lock(lock)
-            if let entry, entry.components.matches(components) {
-                let text = entry.text
-                os_unfair_lock_unlock(lock)
-                return text
-            }
-            os_unfair_lock_unlock(lock)
-            return miss(components)
-        }
-
-        @inline(never)
-        private func miss(_ components: ColorComponents) -> String {
-            let text = components.formattedDescription()
-            os_unfair_lock_lock(lock)
-            entry = (components, text)
-            os_unfair_lock_unlock(lock)
-            return text
-        }
+    @inline(never)
+    private func cacheDescription() -> String {
+        let text = formattedDescription()
+        Self.descriptionCache.store(text, for: self)
+        return text
     }
 
     // Numeric equality would conflate 0.00 and -0.00. Compare the unscaled inputs.
@@ -150,96 +120,5 @@ public struct ColorComponents: Sendable {
         writer.field("\n\nXYZ:\n- X: ", xyz.x)
         writer.field("\n- Y: ", xyz.y)
         writer.field("\n- Z: ", xyz.z)
-    }
-}
-
-private protocol ComponentWriter {
-    mutating func field(_ prefix: StaticString, _ value: Double)
-}
-
-private struct FoundationText: ComponentWriter {
-    var text = ""
-
-    mutating func field(_ prefix: StaticString, _ value: Double) {
-        text += prefix.description
-        text += String(format: "%.2f", value)
-    }
-}
-
-private struct ComponentBuffer: ComponentWriter {
-    let buffer: UnsafeMutableBufferPointer<UInt8>
-    private(set) var offset = 0
-    private(set) var failed = false
-
-    // Resolve the shared tables once per description.
-    private let whole = ComponentBuffer.wholeDigits
-    private let fraction = ComponentBuffer.fractionDigits
-
-    init(buffer: UnsafeMutableBufferPointer<UInt8>) {
-        self.buffer = buffer
-    }
-
-    // Pack the unsigned length in byte 0, right-align "-123." in bytes 1...5
-    // and leave bytes 6...7 for the fraction. A shorter shift includes the sign.
-    private static let wholeDigits: [UInt64] = (0..<1_000).map { number in
-        let width = number < 10 ? 1 : (number < 100 ? 2 : 3)
-        var word = UInt64(width + 3) | (UInt64(UInt8(ascii: ".")) << 40)
-        var remaining = number
-        for index in 0..<width {
-            word |= UInt64(48 + remaining % 10) << (32 - index * 8)
-            remaining /= 10
-        }
-        return word | (UInt64(UInt8(ascii: "-")) << (32 - width * 8))
-    }
-
-    private static let fractionDigits: [UInt64] = (0..<100).map { number in
-        let tenths = UInt64(48 + number / 10)
-        let hundredths = UInt64(48 + number % 10)
-        return (tenths << 48) | (hundredths << 56)
-    }
-
-    @inline(__always)
-    mutating func field(_ prefix: StaticString, _ value: Double) {
-        let count = prefix.utf8CodeUnitCount
-        guard offset + count + 8 <= buffer.count, abs(value) < 999.99 else {
-            failed = true
-            return
-        }
-        let start = buffer.baseAddress! + offset
-        start.initialize(from: prefix.utf8Start, count: count)
-        offset += count
-
-        let scaled = abs(value) * 100
-        let rounded = scaled.rounded(.toNearestOrEven)
-        // The largest ULP below 100,000 is under 1.5e-11. Near a tie,
-        // let Foundation round the original Double before scaling can affect it.
-        guard abs(scaled - rounded) < 0.5 - 1e-10 else {
-            writeBoundary(value)
-            return
-        }
-
-        let hundredths = Int(rounded)
-        let integer = whole[hundredths / 100]
-        let length = Int(integer & 0xff) + Int(value.bitPattern >> 63)
-        let packed = integer | fraction[hundredths % 100]
-        let digits = packed &>> ((8 - length) * 8)
-        // The next prefix replaces any padding. Only the logical length is returned.
-        withUnsafeBytes(of: digits.littleEndian) { bytes in
-            UnsafeMutableRawPointer(start + count).copyMemory(from: bytes.baseAddress!, byteCount: 8)
-        }
-        offset += length
-    }
-
-    @inline(never)
-    private mutating func writeBoundary(_ value: Double) {
-        let text = String(format: "%.2f", value)
-        guard text.utf8.count <= 8 else {
-            failed = true
-            return
-        }
-        for byte in text.utf8 {
-            buffer[offset] = byte
-            offset += 1
-        }
     }
 }
