@@ -1,6 +1,50 @@
 # Migration Guide
 
-## Unreleased
+## ColorKit 3.2.2
+
+### Minimum iOS version
+
+**ColorKit 3.2.2 drops iOS 14 support.** This is an exception to the 3.x
+compatibility policy. An automatic patch update can break builds that still
+target iOS 14.
+
+- To adopt 3.2.2, set the minimum deployment target of every iOS target that
+  depends on ColorKit to iOS 15 or later. Existing API calls need no changes.
+- To keep iOS 14 support, choose **Exact Version** in Xcode and enter **3.2.1**.
+  In a Swift package, use `.package(url: "https://github.com/agisilaos/ColorKit.git", exact: "3.2.1")`.
+
+The minimum macOS version remains 12. Swift tools 6.0 is still required.
+
+If you compare rendered snapshots, store contrast
+assessments or compare exported files byte for byte, review the changes below.
+
+### Gradient hue offsets
+
+Analogous, split-complementary and tetradic gradients now wrap negative hue
+offsets around the color wheel. For example, with a fixed sRGB red seed,
+`tetradicGradient(steps: 2, angle: -0.25, in: .rgb)` now produces violet
+at index 1. Previously that companion was red.
+
+### Extended-sRGB blending
+
+Finite channels beyond the range of `Float` now survive blending. If the
+arithmetic itself overflows, legacy blend methods return the base color.
+Use `blendResult(with:mode:amount:)` to distinguish failure from an unchanged color.
+
+### Palette export failures
+
+JSON export returns `nil` for nonfinite alpha or RGB values that cannot be
+represented as integers after scaling. ASE export returns `nil` for RGB values
+that cannot be represented as finite `Float` values. Check the optional result
+before saving or sharing a palette.
+
+### Accessibility Lab
+
+Assessment, enhancement and suggestions now use large-text thresholds from
+14 points for bold text and 18 points for regular text. A bold 14-point sample
+at 4:1 already passes AA and needs no adjustment. Translucent text is assessed
+over its background. When contrast is unavailable, the lab identifies
+which input needs attention.
 
 ### Full-strength blend endpoints
 

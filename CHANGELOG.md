@@ -4,8 +4,14 @@ All notable changes to ColorKit will be documented in this file.
 
 ## [Unreleased]
 
+## [3.2.2] - 2026-12-29
+
+### Breaking change
+
+**ColorKit 3.2.2 requires iOS 15.** This patch makes a one-time exception to the 3.x compatibility policy. Apps supporting iOS 14 must pin ColorKit to exactly 3.2.1. Swift 6 and macOS 12 requirements are unchanged. See the [migration guide](MIGRATION.md#colorkit-322).
+
 ### Fixed
-- Wrap negative hue offsets in analogous, split-complementary and tetradic gradients. A negative quarter-turn from red now reaches violet. Pass zero for a zero offset.
+- Wrap negative hue offsets in analogous, split-complementary and tetradic gradients. For example, the first companion in a tetradic gradient from red is now violet at `angle: -0.25`.
 - Preserve finite extended-sRGB blend channels beyond Float range. Legacy blending returns the base color if arithmetic overflows. Use `blendResult(with:mode:amount:)` to distinguish arithmetic failure from an unchanged color.
 - Preserve all four channels in the deprecated identity color matrix.
 - Report unavailable measurements and conversion issues in the inspectors and debugger. The color space inspector now labels extended sRGB fractions and shows alpha.
@@ -28,6 +34,17 @@ All notable changes to ColorKit will be documented in this file.
 - Fill the full SVG and PNG palette canvas with fractional swatch widths, including palette sizes that do not divide 800 evenly and sizes above 800.
 - Reject malformed hexadecimal color strings instead of converting a valid prefix into an unrelated color. Valid RGB/RGBA strings and existing surrounding-whitespace handling are unchanged.
 - Preserve endpoint opacity and interpolate alpha in HSL and LAB gradients, matching RGB interpolation. Translucent gradient output is no longer forced opaque.
+- Identify whether the foreground, background or both prevent Accessibility Lab from measuring contrast.
+- Keep existing palette share files intact if another export requests the same directory or supplies an invalid filename.
+
+### Performance
+- Reuse color conversions and cache keys during gradient interpolation and palette generation.
+- Avoid repeated contrast measurements and redundant endpoint checks during WCAG enhancement.
+- Reduce temporary allocations when formatting color descriptions and exporting palettes.
+
+### Tooling
+- Verify 107 public examples and compile generated theme code.
+- Run CI with Xcode 27.3 and the iOS 27.2 simulator and check clients at iOS 15 and macOS 12.
 
 ## [3.2.1] - 2026-10-04
 
