@@ -34,21 +34,24 @@ final class AccessiblePaletteExportFiles {
 
     // MARK: - Request Files
 
-    func write(_ data: Data, filename: String) throws -> URL {
-        let requestDirectory = runDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    func write(_ data: Data, filename: String, requestID: UUID = UUID()) throws -> URL {
+        let manager = FileManager.default
+        try manager.createDirectory(at: runDirectory, withIntermediateDirectories: true)
+        guard !filename.isEmpty, filename != ".", filename != "..",
+              !filename.unicodeScalars.contains("/"), !filename.unicodeScalars.contains("\0") else {
+            throw CocoaError(.fileWriteInvalidFileName)
+        }
 
+        // Claim the leaf exclusively. A collision must never enter our cleanup path.
+        let requestDirectory = runDirectory.appendingPathComponent(requestID.uuidString, isDirectory: true)
+        try manager.createDirectory(at: requestDirectory, withIntermediateDirectories: false)
         do {
-            try FileManager.default.createDirectory(at: requestDirectory, withIntermediateDirectories: true)
-            guard !filename.isEmpty, filename != ".", filename != "..",
-                  !filename.contains("/"), !filename.contains("\0") else {
-                throw CocoaError(.fileWriteInvalidFileName)
-            }
             let url = requestDirectory.appendingPathComponent(filename)
             try data.write(to: url, options: .atomic)
             // Successful files outlive sheets and views. A later app run cleans them up.
             return url
         } catch {
-            try? FileManager.default.removeItem(at: requestDirectory)
+            try? manager.removeItem(at: requestDirectory)
             throw error
         }
     }

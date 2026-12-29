@@ -77,7 +77,7 @@ final class AccessiblePaletteExportTests: XCTestCase {
             let files = AccessiblePaletteExportFiles(root: root, runID: runID)
             let export = AccessiblePaletteExport(files: files)
 
-            // The missing intermediate directory makes the file write fail after request creation.
+            // Invalid filenames leave the run available for another request.
             export.share(snapshot(name: "missing/Palette"))
 
             XCTAssertNil(export.shareItem)
@@ -89,6 +89,46 @@ final class AccessiblePaletteExportTests: XCTestCase {
             export.share(snapshot())
             XCTAssertNotNil(export.shareItem)
             XCTAssertFalse(export.showResult)
+        }
+    }
+
+    func testRequestCollisionPreservesExistingExportsAndFiles() throws {
+        try withTemporaryRoot { root in
+            let runID = UUID()
+            let files = AccessiblePaletteExportFiles(root: root, runID: runID)
+            let requestID = UUID()
+            let payload = Data("original".utf8)
+            let url = try files.write(payload, filename: "first.json", requestID: requestID)
+            XCTAssertThrowsError(try files.write(Data(), filename: "first.json", requestID: requestID))
+            XCTAssertEqual(try Data(contentsOf: url), payload)
+
+            let occupied = UUID()
+            let file = root.appendingPathComponent(runID.uuidString).appendingPathComponent(occupied.uuidString)
+            try payload.write(to: file)
+            XCTAssertThrowsError(try files.write(Data(), filename: "second.json", requestID: occupied))
+            XCTAssertEqual(try Data(contentsOf: file), payload)
+        }
+    }
+
+    func testFailedWriteReleasesOnlyItsRequestDirectory() throws {
+        try withTemporaryRoot { root in
+            let files = AccessiblePaletteExportFiles(root: root)
+            let requestID = UUID()
+            let oversized = String(repeating: "a", count: 300)
+            XCTAssertThrowsError(try files.write(Data(), filename: oversized, requestID: requestID))
+            let url = try files.write(Data(), filename: "retry.json", requestID: requestID)
+            XCTAssertEqual(try Data(contentsOf: url), Data())
+        }
+    }
+
+    func testRejectsSeparatorsEvenInsideGraphemeClusters() throws {
+        try withTemporaryRoot { root in
+            let files = AccessiblePaletteExportFiles(root: root)
+            for name in ["", ".", "..", "a/\u{301}b", "a\0b"] {
+                XCTAssertThrowsError(try files.write(Data(), filename: name)) { error in
+                    XCTAssertEqual((error as? CocoaError)?.code, .fileWriteInvalidFileName)
+                }
+            }
         }
     }
 
