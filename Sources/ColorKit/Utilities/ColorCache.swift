@@ -304,8 +304,12 @@ public final class ColorCache: @unchecked Sendable {
         private let bits: SIMD4<UInt64>
         private let cachedHash: Int
 
-        init?(_ color: Color) {
-            guard let (canonical, channels) = ColorCache.identity(of: color.cgColor),
+        convenience init?(_ color: Color) {
+            self.init(cgColor: color.cgColor)
+        }
+
+        init?(cgColor: CGColor?) {
+            guard let (canonical, channels) = ColorCache.identity(of: cgColor),
                   channels.count <= SIMD4<UInt64>.scalarCount else { return nil }
             space = ObjectIdentifier(canonical)
             var values = SIMD4<UInt64>()
@@ -313,14 +317,24 @@ public final class ColorCache: @unchecked Sendable {
                 values[index] = Double(channels[index]).bitPattern
             }
             bits = values
-            cachedHash = values.hashValue
+            // Combine the four fixed lanes directly, avoiding generic SIMD hashing.
+            var hasher = Hasher()
+            hasher.combine(values.x)
+            hasher.combine(values.y)
+            hasher.combine(values.z)
+            hasher.combine(values.w)
+            cachedHash = hasher.finalize()
         }
 
         override var hash: Int { cachedHash }
 
         override func isEqual(_ object: Any?) -> Bool {
             guard let other = object as? ColorKey else { return false }
-            return space == other.space && bits == other.bits
+            return matches(other)
+        }
+
+        func matches(_ other: ColorKey) -> Bool {
+            space == other.space && bits == other.bits
         }
     }
 
@@ -337,8 +351,8 @@ public final class ColorCache: @unchecked Sendable {
 
         override func isEqual(_ object: Any?) -> Bool {
             guard let other = object as? ContrastKey else { return false }
-            return (first.isEqual(other.first) && second.isEqual(other.second))
-                || (first.isEqual(other.second) && second.isEqual(other.first))
+            return (first.matches(other.first) && second.matches(other.second))
+                || (first.matches(other.second) && second.matches(other.first))
         }
     }
 
