@@ -9,7 +9,7 @@ final class AccessiblePaletteExport: ObservableObject {
         let name: String
         let format: PaletteExportFormat
 
-        var filename: String { "\(name).\(format.fileExtension)" }
+        var filename: String { PaletteExporter.filename(name, format: format) }
     }
 
     struct ShareItem: Identifiable {
@@ -52,7 +52,7 @@ final class AccessiblePaletteExport: ObservableObject {
         guard let data = prepare(snapshot), let url = chooseDestination() else { return }
 
         do {
-            try data.write(to: url)
+            try data.write(to: url, options: .atomic)
             report("Palette exported successfully")
         } catch {
             report("Failed to save file: \(error.localizedDescription)")

@@ -60,6 +60,15 @@ public enum PaletteExportFormat: String, CaseIterable, Identifiable {
 
 /// A utility for exporting color palettes in various formats
 public struct PaletteExporter {
+    static func filename(_ name: String, format: PaletteExportFormat) -> String {
+        let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: ":\\"))
+        let stem = name
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: invalid)
+            .joined(separator: "-")
+        return "\(stem.isEmpty ? "Palette" : stem).\(format.fileExtension)"
+    }
+
     /// A color palette entry with name and color
     public struct PaletteEntry: Identifiable, Equatable, Hashable {
         public let id = UUID()
@@ -110,26 +119,23 @@ public struct PaletteExporter {
     /// - Returns: JSON data representing the palette, or `nil` if a resolved
     ///   color component is nonfinite
     private static func exportToJSON(palette: [PaletteEntry], paletteName: String) -> Data? {
-        var jsonObject: [String: Any] = [
-            "name": paletteName,
-            "colors": []
-        ]
-
         var colorsArray: [[String: Any]] = []
+        colorsArray.reserveCapacity(palette.count)
 
         for entry in palette {
             let rgba = entry.color.rgbaComponents()
-            guard [rgba.red, rgba.green, rgba.blue, rgba.alpha].allSatisfy(\.isFinite) else {
-                return nil
-            }
+            guard rgba.alpha.isFinite,
+                  let red = Int(exactly: (rgba.red * 255).rounded(.towardZero)),
+                  let green = Int(exactly: (rgba.green * 255).rounded(.towardZero)),
+                  let blue = Int(exactly: (rgba.blue * 255).rounded(.towardZero)) else { return nil }
 
             let colorDict: [String: Any] = [
                 "name": entry.name,
                 "hex": entry.color.hexString() ?? "#000000",
                 "rgb": [
-                    "r": Int(rgba.red * 255),
-                    "g": Int(rgba.green * 255),
-                    "b": Int(rgba.blue * 255)
+                    "r": red,
+                    "g": green,
+                    "b": blue
                 ],
                 "alpha": rgba.alpha
             ]
@@ -137,9 +143,9 @@ public struct PaletteExporter {
             colorsArray.append(colorDict)
         }
 
-        jsonObject["colors"] = colorsArray
+        let jsonObject: [String: Any] = ["name": paletteName, "colors": colorsArray]
 
-        return try? JSONSerialization.data(withJSONObject: jsonObject, options: .prettyPrinted)
+        return try? JSONSerialization.data(withJSONObject: jsonObject, options: [.prettyPrinted, .sortedKeys])
     }
 
     /// Export a color palette to CSS format
@@ -167,18 +173,19 @@ public struct PaletteExporter {
     private static func cssIdentifierSuffix(_ name: String) -> String? {
         guard !name.isEmpty else { return nil }
         let normalized = name.lowercased().replacingOccurrences(of: " ", with: "-")
-        return normalized.unicodeScalars.map { scalar in
+        var result = ""
+        for scalar in normalized.unicodeScalars {
             switch scalar.value {
             case 0:
-                return "\u{FFFD}"
+                result += "\u{FFFD}"
             case 45, 48...57, 95, 97...122, 0x80...0x10FFFF:
-                return String(scalar)
+                result.unicodeScalars.append(scalar)
             default:
                 // A terminating space prevents a following hex digit joining the escape.
-                return "\\" + String(scalar.value, radix: 16) + " "
+                result += "\\" + String(scalar.value, radix: 16) + " "
             }
         }
-        .joined()
+        return result
     }
 
     /// Export a color palette to SVG format
@@ -250,7 +257,8 @@ public struct PaletteExporter {
         data.append(contentsOf: [0x00, 0x01, 0x00, 0x00])
 
         // Number of blocks (1 block per color)
-        let blockCount = UInt32(palette.count).bigEndian
+        guard let count = UInt32(exactly: palette.count) else { return nil }
+        let blockCount = count.bigEndian
         withUnsafeBytes(of: blockCount) { data.append(contentsOf: $0) }
 
         // Add each color as a block
@@ -260,13 +268,14 @@ public struct PaletteExporter {
             // Block type (0x0001 for color)
             data.append(contentsOf: [0x00, 0x01])
 
-            // Block length placeholder (will calculate later)
-            let blockLengthPos = data.count
-            data.append(contentsOf: [0x00, 0x00, 0x00, 0x00])
+            // The length field counts UTF-16 code units including the terminator.
+            let units = entry.name.utf16.prefix(Int(UInt16.max)).count
+            guard let nameLength = UInt16(exactly: units + 1),
+                  let nameData = entry.name.data(using: .utf16BigEndian) else { return nil }
 
-            // Color name length (including null terminator)
-            let nameData = entry.name.data(using: .utf16BigEndian) ?? Data()
-            guard let nameLength = UInt16(exactly: nameData.count / 2 + 1) else { return nil }
+            // Name length and terminator, model, three floats and color type.
+            let blockLength = UInt32(nameData.count + 2 + 2 + 4 + 12 + 2).bigEndian
+            withUnsafeBytes(of: blockLength) { data.append(contentsOf: $0) }
             let encodedNameLength = nameLength.bigEndian
             withUnsafeBytes(of: encodedNameLength) { data.append(contentsOf: $0) }
 
@@ -278,26 +287,22 @@ public struct PaletteExporter {
             data.append(contentsOf: [0x52, 0x47, 0x42, 0x20])
 
             // RGB values as 32-bit floats
-            let r = Float(rgba.red).bitPattern.bigEndian
-            let g = Float(rgba.green).bitPattern.bigEndian
-            let b = Float(rgba.blue).bitPattern.bigEndian
-            withUnsafeBytes(of: r) { data.append(contentsOf: $0) }
-            withUnsafeBytes(of: g) { data.append(contentsOf: $0) }
-            withUnsafeBytes(of: b) { data.append(contentsOf: $0) }
+            guard appendChannel(rgba.red, to: &data),
+                  appendChannel(rgba.green, to: &data),
+                  appendChannel(rgba.blue, to: &data) else { return nil }
 
             // Color type (0 = global)
             data.append(contentsOf: [0x00, 0x00])
-
-            // Update block length
-            let blockLength = UInt32(data.count - blockLengthPos - 4).bigEndian
-            withUnsafeBytes(of: blockLength) { bytes in
-                for i in 0..<4 {
-                    data[blockLengthPos + i] = bytes[i]
-                }
-            }
         }
 
         return data
+    }
+
+    private static func appendChannel(_ value: Double, to data: inout Data) -> Bool {
+        let channel = Float(value)
+        guard channel.isFinite else { return false }
+        withUnsafeBytes(of: channel.bitPattern.bigEndian) { data.append(contentsOf: $0) }
+        return true
     }
 
     /// Export a color palette to PNG image
@@ -306,41 +311,58 @@ public struct PaletteExporter {
     ///   - paletteName: The name of the palette
     /// - Returns: PNG data representing the palette
     private static func exportToPNG(palette: [PaletteEntry], paletteName: String) -> Data? {
-        #if canImport(UIKit)
         let width = 800
         let height = 400
         let swatchWidth = CGFloat(width) / CGFloat(max(palette.count, 1))
 
+        #if canImport(UIKit)
+        typealias Font = UIFont
+        typealias Ink = UIColor
         UIGraphicsBeginImageContextWithOptions(CGSize(width: width, height: height), true, 2.0)
+        defer { UIGraphicsEndImageContext() }
         guard let context = UIGraphicsGetCurrentContext() else { return nil }
+        #elseif canImport(AppKit)
+        typealias Font = NSFont
+        typealias Ink = NSColor
+        let image = NSImage(size: NSSize(width: width, height: height))
+        image.lockFocus()
+        #endif
+
+        #if canImport(UIKit) || canImport(AppKit)
+        let nameAttributes: [NSAttributedString.Key: Any] = [
+            .font: Font.systemFont(ofSize: 14, weight: .bold),
+            .foregroundColor: Ink.white,
+            .strokeColor: Ink.black,
+            .strokeWidth: -1.0
+        ]
+
+        let hexAttributes: [NSAttributedString.Key: Any] = [
+            .font: Font.systemFont(ofSize: 12),
+            .foregroundColor: Ink.white,
+            .strokeColor: Ink.black,
+            .strokeWidth: -1.0
+        ]
 
         // Draw each color swatch
         for (index, entry) in palette.enumerated() {
             let rect = CGRect(x: CGFloat(index) * swatchWidth, y: 0, width: swatchWidth, height: CGFloat(height))
 
             let rgba = entry.color.rgbaComponents()
+            #if canImport(UIKit)
             context.saveGState()
             context.setShouldAntialias(false)
             context.setFillColor(red: CGFloat(rgba.red), green: CGFloat(rgba.green), blue: CGFloat(rgba.blue), alpha: CGFloat(rgba.alpha))
             context.fill(rect)
             context.restoreGState()
-
+            #elseif canImport(AppKit)
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current?.shouldAntialias = false
+            NSColor(red: CGFloat(rgba.red), green: CGFloat(rgba.green), blue: CGFloat(rgba.blue), alpha: CGFloat(rgba.alpha)).setFill()
+            rect.fill()
+            NSGraphicsContext.restoreGraphicsState()
+            #endif
             // Draw color name and hex value
             let hexString = entry.color.hexString() ?? "#000000"
-            let nameAttributes: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 14, weight: .bold),
-                .foregroundColor: UIColor.white,
-                .strokeColor: UIColor.black,
-                .strokeWidth: -1.0
-            ]
-
-            let hexAttributes: [NSAttributedString.Key: Any] = [
-                .font: UIFont.systemFont(ofSize: 12),
-                .foregroundColor: UIColor.white,
-                .strokeColor: UIColor.black,
-                .strokeWidth: -1.0
-            ]
-
             let nameSize = (entry.name as NSString).size(withAttributes: nameAttributes)
             let hexSize = (hexString as NSString).size(withAttributes: hexAttributes)
 
@@ -353,9 +375,9 @@ public struct PaletteExporter {
 
         // Add title
         let titleAttributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 18, weight: .bold),
-            .foregroundColor: UIColor.white,
-            .strokeColor: UIColor.black,
+            .font: Font.systemFont(ofSize: 18, weight: .bold),
+            .foregroundColor: Ink.white,
+            .strokeColor: Ink.black,
             .strokeWidth: -2.0
         ]
 
@@ -363,67 +385,10 @@ public struct PaletteExporter {
         let titleX = (CGFloat(width) - titleSize.width) / 2
         (paletteName as NSString).draw(at: CGPoint(x: titleX, y: 20), withAttributes: titleAttributes)
 
-        let image = UIGraphicsGetImageFromCurrentImageContext()
-        UIGraphicsEndImageContext()
-
-        return image?.pngData()
+        #endif
+        #if canImport(UIKit)
+        return UIGraphicsGetImageFromCurrentImageContext()?.pngData()
         #elseif canImport(AppKit)
-        let width = 800
-        let height = 400
-        let swatchWidth = CGFloat(width) / CGFloat(max(palette.count, 1))
-
-        let image = NSImage(size: NSSize(width: width, height: height))
-        image.lockFocus()
-
-        // Draw each color swatch
-        for (index, entry) in palette.enumerated() {
-            let rect = NSRect(x: CGFloat(index) * swatchWidth, y: 0, width: swatchWidth, height: CGFloat(height))
-
-            let rgba = entry.color.rgbaComponents()
-            NSGraphicsContext.saveGraphicsState()
-            NSGraphicsContext.current?.shouldAntialias = false
-            NSColor(red: CGFloat(rgba.red), green: CGFloat(rgba.green), blue: CGFloat(rgba.blue), alpha: CGFloat(rgba.alpha)).setFill()
-            rect.fill()
-            NSGraphicsContext.restoreGraphicsState()
-
-            // Draw color name and hex value
-            let hexString = entry.color.hexString() ?? "#000000"
-            let nameAttributes: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: 14, weight: .bold),
-                .foregroundColor: NSColor.white,
-                .strokeColor: NSColor.black,
-                .strokeWidth: -1.0
-            ]
-
-            let hexAttributes: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: 12),
-                .foregroundColor: NSColor.white,
-                .strokeColor: NSColor.black,
-                .strokeWidth: -1.0
-            ]
-
-            let nameSize = (entry.name as NSString).size(withAttributes: nameAttributes)
-            let hexSize = (hexString as NSString).size(withAttributes: hexAttributes)
-
-            let nameX = CGFloat(index) * swatchWidth + (swatchWidth - nameSize.width) / 2
-            let hexX = CGFloat(index) * swatchWidth + (swatchWidth - hexSize.width) / 2
-
-            (entry.name as NSString).draw(at: NSPoint(x: nameX, y: CGFloat(height - 40)), withAttributes: nameAttributes)
-            (hexString as NSString).draw(at: NSPoint(x: hexX, y: CGFloat(height - 20)), withAttributes: hexAttributes)
-        }
-
-        // Add title
-        let titleAttributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: 18, weight: .bold),
-            .foregroundColor: NSColor.white,
-            .strokeColor: NSColor.black,
-            .strokeWidth: -2.0
-        ]
-
-        let titleSize = (paletteName as NSString).size(withAttributes: titleAttributes)
-        let titleX = (CGFloat(width) - titleSize.width) / 2
-        (paletteName as NSString).draw(at: NSPoint(x: titleX, y: 20), withAttributes: titleAttributes)
-
         image.unlockFocus()
 
         guard let tiffData = image.tiffRepresentation,
@@ -472,18 +437,20 @@ public struct PaletteExporter {
         }
         #elseif canImport(AppKit)
         let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
 
         switch format {
         case .json, .css, .svg:
             guard let string = String(data: data, encoding: .utf8) else { return false }
+            pasteboard.clearContents()
             return pasteboard.setString(string, forType: .string)
         case .png:
             guard let image = NSImage(data: data) else { return false }
+            pasteboard.clearContents()
             return pasteboard.writeObjects([image])
         case .ase:
             // ASE is binary, so we'll convert to base64 for clipboard
             let base64String = data.base64EncodedString()
+            pasteboard.clearContents()
             return pasteboard.setString(base64String, forType: .string)
         }
         #else

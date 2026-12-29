@@ -188,12 +188,13 @@ public struct PaletteExportView: View {
 
         let savePanel = NSSavePanel()
         savePanel.allowedContentTypes = [UTType(filenameExtension: selectedFormat.fileExtension) ?? .data]
-        savePanel.nameFieldStringValue = "\(paletteName).\(selectedFormat.fileExtension)"
+        savePanel.nameFieldStringValue = PaletteExporter.filename(paletteName, format: selectedFormat)
+            .replacingOccurrences(of: "/", with: "-")
 
         savePanel.begin { response in
             if response == .OK, let url = savePanel.url {
                 do {
-                    try data.write(to: url)
+                    try data.write(to: url, options: .atomic)
                     resultMessage = "Palette exported successfully"
                 } catch {
                     resultMessage = "Failed to save file: \(error.localizedDescription)"

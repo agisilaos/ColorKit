@@ -36,10 +36,14 @@ final class AccessiblePaletteExportFiles {
 
     func write(_ data: Data, filename: String) throws -> URL {
         let requestDirectory = runDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        let url = requestDirectory.appendingPathComponent(filename)
 
         do {
             try FileManager.default.createDirectory(at: requestDirectory, withIntermediateDirectories: true)
+            guard !filename.isEmpty, filename != ".", filename != "..",
+                  !filename.contains("/"), !filename.contains("\0") else {
+                throw CocoaError(.fileWriteInvalidFileName)
+            }
+            let url = requestDirectory.appendingPathComponent(filename)
             try data.write(to: url, options: .atomic)
             // Successful files outlive sheets and views. A later app run cleans them up.
             return url
