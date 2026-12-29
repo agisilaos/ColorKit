@@ -126,6 +126,20 @@ final class WCAGColorSuggestionsTests: XCTestCase {
         }
     }
 
+    func testRejectedWhiteEndpointKeepsFallbackAndCachedRatio() throws {
+        let base = Color(.sRGB, red: 0.51, green: 0.51, blue: 0.51)
+        let endpoint = Color(red: 1, green: 1, blue: 1)
+        let cache = ColorCache.shared
+        for saturation: CGFloat in [0, 1] {
+            cache.clearContrastCache()
+            let target = Color(hue: 0, saturation: saturation, lightness: 0.5)
+            let search = WCAGColorSuggestions(baseColor: base, targetColor: target, targetLevel: .AAA)
+            XCTAssertEqual(search.generateSuggestions(), [.white])
+            let ratio = try XCTUnwrap(cache.getCachedContrastRatio(for: base, with: endpoint))
+            XCTAssertLessThan(ratio, WCAGContrastLevel.AAA.minimumRatio)
+        }
+    }
+
     func testUnavailableHSLTargetRemainsUnchanged() throws {
         let baseColor = Color.black
         let targetColor = try patternTestColor()

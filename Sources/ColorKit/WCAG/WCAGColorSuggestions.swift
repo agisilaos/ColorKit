@@ -132,7 +132,7 @@ public struct WCAGColorSuggestions {
             base.ratio(with: LegacyContrastColor(color), firstLuminance: luminance) >= minimum
         }
         let darker = baseColor.needsDarkerForeground
-        if preserveHue, let match = lightnessMatch(from: hsl, needsDarkening: darker, passes: passes) {
+        if preserveHue, let match = lightnessSuggestion(from: hsl, needsDarkening: darker, passes: passes) {
             return [match]
         }
         let endpoint = Color(
@@ -143,7 +143,7 @@ public struct WCAGColorSuggestions {
         return [passes(endpoint) ? endpoint : (darker ? .black : .white)]
     }
 
-    private func lightnessMatch(
+    private func lightnessSuggestion(
         from hsl: ColorCache.HSL, needsDarkening: Bool, passes: (Color) -> Bool
     ) -> Color? {
         for i in 1...Self.defaultLightnessSteps {
@@ -159,6 +159,10 @@ public struct WCAGColorSuggestions {
             )
 
             if passes(adjustedColor) { return adjustedColor }
+            // At either endpoint HSL chroma is zero regardless of the saturation factor.
+            if i == Self.defaultLightnessSteps, adjustedLightness == (needsDarkening ? 0 : 1) {
+                return needsDarkening ? .black : .white
+            }
         }
         return nil
     }

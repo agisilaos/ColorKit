@@ -4,6 +4,23 @@ import XCTest
 @testable import ColorKit
 
 final class ColorCacheTests: XCTestCase {
+    func testMeasurementSeedsPreserveFoundationDoubleBits() throws {
+        let cache = ColorCache()
+        let first = try fixedTestColor(components: [0.2, 0.4, 0.6, 1])
+        let second = try fixedTestColor(components: [0.9, 0.1, 0.3, 1])
+        let seeds: [Double] = [
+            0, -0.0, 0.125, -13.5, .leastNonzeroMagnitude, .greatestFiniteMagnitude,
+            .infinity, -.infinity, .signalingNaN, Double(bitPattern: 0xfff8000000000042)
+        ]
+        for seed in seeds {
+            let expected = NSNumber(value: seed).doubleValue.bitPattern
+            cache.cacheLuminance(for: first, luminance: seed)
+            cache.cacheContrastRatio(for: first, with: second, ratio: seed)
+            XCTAssertEqual(try XCTUnwrap(cache.getCachedLuminance(for: first)).bitPattern, expected)
+            XCTAssertEqual(try XCTUnwrap(cache.getCachedContrastRatio(for: second, with: first)).bitPattern, expected)
+        }
+    }
+
     func testSupportedSpacesHaveSeparateEntriesInEveryStore() throws {
         let cache = ColorCache()
         let other = try fixedTestColor(components: [0.9, 0.1, 0.3, 1])

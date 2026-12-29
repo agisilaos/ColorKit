@@ -41,11 +41,16 @@ public final class ColorCache: @unchecked Sendable {
     private let labCache = NSCache<ColorKey, Components<LAB>>()
     private let hslCache = NSCache<ColorKey, Components<HSL>>()
 
+    private func boxedMeasurement(_ value: Double) -> Components<Double> {
+        // Preserve NSNumber's platform-specific NaN normalization for public cache seeds.
+        Components(value.isNaN ? NSNumber(value: value).doubleValue : value)
+    }
+
     /// Cache for WCAG luminance values
-    private let luminanceCache = NSCache<ColorKey, NSNumber>()
+    private let luminanceCache = NSCache<ColorKey, Components<Double>>()
 
     /// Cache for WCAG contrast ratios
-    private let contrastRatioCache = NSCache<ContrastKey, NSNumber>()
+    private let contrastRatioCache = NSCache<ContrastKey, Components<Double>>()
 
     #if canImport(AppKit)
     private typealias PlatformColor = NSColor
@@ -119,17 +124,17 @@ public final class ColorCache: @unchecked Sendable {
 
     func contrastRatio(between first: ColorKey, and second: ColorKey, compute: () -> Double) -> Double {
         let key = ContrastKey(first, second)
-        if let cached = contrastRatioCache.object(forKey: key) { return cached.doubleValue }
+        if let cached = contrastRatioCache.object(forKey: key) { return cached.value }
         let value = compute()
-        contrastRatioCache.setObject(NSNumber(value: value), forKey: key)
+        contrastRatioCache.setObject(boxedMeasurement(value), forKey: key)
         return value
     }
 
     func luminance(for color: Color, compute: () -> Double) -> Double {
         guard let key = ColorKey(color) else { return compute() }
-        if let cached = luminanceCache.object(forKey: key) { return cached.doubleValue }
+        if let cached = luminanceCache.object(forKey: key) { return cached.value }
         let value = compute()
-        luminanceCache.setObject(NSNumber(value: value), forKey: key)
+        luminanceCache.setObject(boxedMeasurement(value), forKey: key)
         return value
     }
 
@@ -140,7 +145,7 @@ public final class ColorCache: @unchecked Sendable {
     /// - Returns: The cached luminance value if available, nil otherwise
     public func getCachedLuminance(for color: Color) -> Double? {
         guard let key = ColorKey(color) else { return nil }
-        return luminanceCache.object(forKey: key)?.doubleValue
+        return luminanceCache.object(forKey: key)?.value
     }
 
     /// Cache luminance for a color
@@ -149,7 +154,7 @@ public final class ColorCache: @unchecked Sendable {
     ///   - luminance: The luminance value to cache
     public func cacheLuminance(for color: Color, luminance: Double) {
         guard let key = ColorKey(color) else { return }
-        luminanceCache.setObject(NSNumber(value: luminance), forKey: key)
+        luminanceCache.setObject(boxedMeasurement(luminance), forKey: key)
     }
 
     /// Get cached contrast ratio between two colors
@@ -159,7 +164,7 @@ public final class ColorCache: @unchecked Sendable {
     /// - Returns: The cached contrast ratio if available, nil otherwise
     public func getCachedContrastRatio(for color1: Color, with color2: Color) -> Double? {
         guard let key = contrastCacheKey(for: color1, with: color2) else { return nil }
-        return contrastRatioCache.object(forKey: key)?.doubleValue
+        return contrastRatioCache.object(forKey: key)?.value
     }
 
     /// Cache contrast ratio between two colors
@@ -169,7 +174,7 @@ public final class ColorCache: @unchecked Sendable {
     ///   - ratio: The contrast ratio to cache
     public func cacheContrastRatio(for color1: Color, with color2: Color, ratio: Double) {
         guard let key = contrastCacheKey(for: color1, with: color2) else { return }
-        contrastRatioCache.setObject(NSNumber(value: ratio), forKey: key)
+        contrastRatioCache.setObject(boxedMeasurement(ratio), forKey: key)
     }
 
     /// Clears all caches
