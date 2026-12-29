@@ -60,7 +60,7 @@ public extension Color {
                 base: (base.red, base.green, base.blue),
                 blend: (blend.red, blend.green, blend.blue)
             )
-            guard [mixed.r, mixed.g, mixed.b].allSatisfy(\.isFinite) else {
+            guard mixed.r.isFinite, mixed.g.isFinite, mixed.b.isFinite else {
                 return .failure(.nonfiniteResult)
             }
             if amount == 1, blend.alpha == 1 {
@@ -73,9 +73,9 @@ public extension Color {
                 blue += (mixed.b - base.blue) * amount * blend.alpha
             }
         }
-        guard [red, green, blue].allSatisfy(\.isFinite) else { return .failure(.nonfiniteResult) }
+        guard red.isFinite, green.isFinite, blue.isFinite else { return .failure(.nonfiniteResult) }
         // Construct through Core Graphics to retain finite extended components beyond Float's range.
-        guard let space = CGColorSpace(name: CGColorSpace.extendedSRGB),
+        guard let space = ResolvedSRGBA.extendedSpace,
               let output = CGColor(colorSpace: space, components: [red, green, blue, base.alpha]) else {
             return .failure(.nonfiniteResult)
         }

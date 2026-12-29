@@ -161,7 +161,7 @@ public struct WCAGColorSuggestions {
 
     /// Checks if a color meets the target WCAG compliance level.
     private func isColorCompliant(_ color: Color) -> Bool {
-        baseColor.wcagCompliance(with: color).passes.contains(targetLevel)
+        baseColor.wcagContrastRatio(with: color) >= targetLevel.minimumRatio
     }
 
     /// Determines if the color needs to be darkened based on the base color's luminance.

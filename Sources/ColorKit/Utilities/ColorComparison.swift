@@ -50,6 +50,11 @@ public extension Color {
         return ColorComparisonCalculator.perceptualDistance(first: first, second: second)
     }
 
+    internal static func comparisonLAB(_ resolved: ResolvedSRGBA?) -> LABColor? {
+        guard let resolved, comparisonIssues(for: resolved).isEmpty else { return nil }
+        return ColorComparisonCalculator.lab(resolved)
+    }
+
     private static func comparisonIssues(for resolved: ResolvedSRGBA?) -> [ColorComparisonInputIssue] {
         guard let resolved else { return [.unresolved] }
 
@@ -84,19 +89,15 @@ public extension Color {
     private func legacyComparison(with other: Color) -> ColorDifference {
         let firstRGB = rgbaComponents()
         let secondRGB = other.rgbaComponents()
-        let rgbDifference = (
-            red: abs(firstRGB.red - secondRGB.red),
-            green: abs(firstRGB.green - secondRGB.green),
-            blue: abs(firstRGB.blue - secondRGB.blue)
+        let rgbDifference = ColorComparisonCalculator.rgbDifference(
+            (firstRGB.red, firstRGB.green, firstRGB.blue), (secondRGB.red, secondRGB.green, secondRGB.blue)
         )
 
         let firstHSL = hslComponents() ?? (hue: 0, saturation: 0, lightness: 0)
         let secondHSL = other.hslComponents() ?? (hue: 0, saturation: 0, lightness: 0)
-        let hueDifference = abs(firstHSL.hue - secondHSL.hue)
-        let hslDifference = (
-            hue: Double(min(hueDifference, 1 - hueDifference) * 360),
-            saturation: Double(abs(firstHSL.saturation - secondHSL.saturation) * 100),
-            lightness: Double(abs(firstHSL.lightness - secondHSL.lightness) * 100)
+        let hslDifference = ColorComparisonCalculator.hslDifference(
+            (Double(firstHSL.hue), Double(firstHSL.saturation), Double(firstHSL.lightness)),
+            (Double(secondHSL.hue), Double(secondHSL.saturation), Double(secondHSL.lightness))
         )
 
         // Preserve the normalized Euclidean RGB fallback used by ColorKit 2.x.
@@ -106,7 +107,6 @@ public extension Color {
             pow(rgbDifference.blue * 255, 2)
         ) / sqrt(3)
 
-        let contrastRatio = wcagContrastRatio(with: other)
         let compliance = wcagCompliance(with: other)
 
         return ColorDifference(
@@ -114,7 +114,7 @@ public extension Color {
             hslDifference: hslDifference,
             perceptualDifference: legacyRGBDistance,
             perceptualDifferenceMetric: .legacyRGBDistance,
-            contrastRatio: contrastRatio,
+            contrastRatio: compliance.contrastRatio,
             wcagComplianceLevels: compliance.passes
         )
     }
@@ -123,6 +123,25 @@ public extension Color {
 // MARK: - Authoritative Calculation
 
 private enum ColorComparisonCalculator {
+    static func rgbDifference(
+        _ first: (red: Double, green: Double, blue: Double),
+        _ second: (red: Double, green: Double, blue: Double)
+    ) -> (red: Double, green: Double, blue: Double) {
+        (abs(first.red - second.red), abs(first.green - second.green), abs(first.blue - second.blue))
+    }
+
+    static func hslDifference(
+        _ first: (hue: Double, saturation: Double, lightness: Double),
+        _ second: (hue: Double, saturation: Double, lightness: Double)
+    ) -> (hue: Double, saturation: Double, lightness: Double) {
+        let turns = abs(first.hue - second.hue)
+        return (
+            min(turns, 1 - turns) * 360,
+            abs(first.saturation - second.saturation) * 100,
+            abs(first.lightness - second.lightness) * 100
+        )
+    }
+
     static func difference(first: ResolvedSRGBA, second: ResolvedSRGBA) -> ColorDifference {
         let firstRGB = rgb(first)
         let secondRGB = rgb(second)
@@ -133,18 +152,9 @@ private enum ColorComparisonCalculator {
             and: secondRGB
         )
 
-        let hueDistance = abs(firstHSL.hue - secondHSL.hue)
         return ColorDifference(
-            rgbDifference: (
-                red: abs(firstRGB.red - secondRGB.red),
-                green: abs(firstRGB.green - secondRGB.green),
-                blue: abs(firstRGB.blue - secondRGB.blue)
-            ),
-            hslDifference: (
-                hue: min(hueDistance, 1 - hueDistance) * 360,
-                saturation: abs(firstHSL.saturation - secondHSL.saturation) * 100,
-                lightness: abs(firstHSL.lightness - secondHSL.lightness) * 100
-            ),
+            rgbDifference: rgbDifference(firstRGB, secondRGB),
+            hslDifference: hslDifference(firstHSL, secondHSL),
             perceptualDifference: perceptualDistance(first: first, second: second),
             perceptualDifferenceMetric: .ciede2000,
             contrastRatio: contrastRatio,
@@ -155,8 +165,8 @@ private enum ColorComparisonCalculator {
     }
 
     static func perceptualDistance(first: ResolvedSRGBA, second: ResolvedSRGBA) -> Double {
-        let firstLAB = lab(rgb(first))
-        let secondLAB = lab(rgb(second))
+        let firstLAB = lab(first)
+        let secondLAB = lab(second)
         return CIEDE2000.difference(between: firstLAB, and: secondLAB)
     }
 
@@ -166,9 +176,8 @@ private enum ColorComparisonCalculator {
         (Double(resolved.red), Double(resolved.green), Double(resolved.blue))
     }
 
-    private static func lab(
-        _ rgb: (red: Double, green: Double, blue: Double)
-    ) -> LABColor {
+    static func lab(_ snapshot: ResolvedSRGBA) -> LABColor {
+        let rgb = rgb(snapshot)
         let components = SRGBColorConversion.lab(from: SRGBColorConversion.xyz(from: rgb))
         return LABColor(lightness: components.l, a: components.a, b: components.b)
     }

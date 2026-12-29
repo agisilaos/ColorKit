@@ -165,12 +165,7 @@ enum SRGBColorConversion {
         let r = linearize(rgb.red)
         let g = linearize(rgb.green)
         let b = linearize(rgb.blue)
-
-        return (
-            x: r * 0.4124564 + g * 0.3575761 + b * 0.1804375,
-            y: r * 0.2126729 + g * 0.7151522 + b * 0.0721750,
-            z: r * 0.0193339 + g * 0.1191920 + b * 0.9503041
-        )
+        return ResolvedSRGBA.xyzFromLinearRGB(r, g, b)
     }
 
     static func lab(from xyz: (x: Double, y: Double, z: Double)) -> (l: Double, a: Double, b: Double) {
@@ -190,8 +185,10 @@ enum SRGBColorConversion {
         between first: (red: Double, green: Double, blue: Double),
         and second: (red: Double, green: Double, blue: Double)
     ) -> Double {
-        let firstLuminance = wcagRelativeLuminance(first)
-        let secondLuminance = wcagRelativeLuminance(second)
+        contrastRatio(wcagRelativeLuminance(first), wcagRelativeLuminance(second))
+    }
+
+    static func contrastRatio(_ firstLuminance: Double, _ secondLuminance: Double) -> Double {
         let lighter = max(firstLuminance, secondLuminance)
         let darker = min(firstLuminance, secondLuminance)
         return (lighter + 0.05) / (darker + 0.05)
@@ -205,7 +202,7 @@ enum SRGBColorConversion {
             + 0.0722 * wcagLinearized(rgb.blue)
     }
 
-    private static func wcagLinearized(_ component: Double) -> Double {
+    static func wcagLinearized(_ component: Double) -> Double {
         component <= 0.04045
             ? component / 12.92
             : pow((component + 0.055) / 1.055, 2.4)

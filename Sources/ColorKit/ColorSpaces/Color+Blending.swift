@@ -106,11 +106,10 @@ public extension Color {
             return self
         }
 
-        // If amount is 1.0, check the cache for the full blend
-        if amount >= 1.0 {
-            if let cachedColor = ColorCache.shared.getCachedBlendedColor(color1: self, with: color, blendMode: String(describing: mode)) {
-                return cachedColor
-            }
+        let cacheMode = amount >= 1 ? String(describing: mode) : nil
+        if let cacheMode,
+           let cached = ColorCache.shared.getCachedBlendedColor(color1: self, with: color, blendMode: cacheMode) {
+            return cached
         }
 
         // Resolve both colors through the resolved sRGBA snapshot. Reading raw cgColor
@@ -144,8 +143,8 @@ public extension Color {
         let resultColor = Color(.sRGB, red: r, green: g, blue: b, opacity: a1)
 
         // Cache the result if amount is 1.0 (full blend)
-        if amount >= 1.0 {
-            ColorCache.shared.cacheBlendedColor(color1: self, with: color, blendMode: String(describing: mode), result: resultColor)
+        if let cacheMode {
+            ColorCache.shared.cacheBlendedColor(color1: self, with: color, blendMode: cacheMode, result: resultColor)
         }
 
         return resultColor

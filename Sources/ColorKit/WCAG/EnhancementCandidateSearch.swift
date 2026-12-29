@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The shared, bounded candidate paths. The acceptance rule belongs to the caller:
 /// legacy enhancement stops on its contrast threshold; budgeted enhancement examines
-/// the full paths while retaining eligible winners. The returned fallback is examined too.
+/// eligible candidates until the first pass, or the full path for minimum change.
 struct EnhancementCandidateSearch {
     let configuration: AccessibilityEnhancer.Configuration
 
@@ -21,6 +21,10 @@ struct EnhancementCandidateSearch {
         case .minimumChange:
             return enhanceWithMinimumChange(color, against: backgroundColor, accepting: isAccepted)
         }
+    }
+
+    private func nextLightness(_ value: CGFloat, darker: Bool) -> CGFloat {
+        darker ? max(0, value - 0.05) : min(1, value + 0.05)
     }
 
     private func enhancePreservingHue(
@@ -44,23 +48,18 @@ struct EnhancementCandidateSearch {
 
         // Adjust lightness and saturation in small steps
         let maxSteps = 20
-        var currentColor = color
 
         for _ in 0..<maxSteps {
             if adjustLightness {
                 // Adjust lightness
-                if needDarker {
-                    lightness = max(0, lightness - 0.05)
-                } else {
-                    lightness = min(1, lightness + 0.05)
-                }
+                lightness = nextLightness(lightness, darker: needDarker)
             } else {
                 // Adjust saturation
                 saturation = min(1, saturation + 0.05)
             }
 
             // Create the adjusted color
-            currentColor = Color(hue: hue, saturation: saturation, lightness: lightness)
+            let currentColor = Color(hue: hue, saturation: saturation, lightness: lightness)
 
             // Check if it meets the contrast requirements
             if isAccepted(currentColor) {
@@ -69,12 +68,7 @@ struct EnhancementCandidateSearch {
 
             // If we've adjusted saturation a lot and still not meeting requirements, adjust lightness too
             if saturation > 0.9 && !adjustLightness {
-                if needDarker {
-                    lightness = max(0, lightness - 0.05)
-                } else {
-                    lightness = min(1, lightness + 0.05)
-                }
-                currentColor = Color(hue: hue, saturation: saturation, lightness: lightness)
+                lightness = nextLightness(lightness, darker: needDarker)
             }
         }
 
@@ -100,21 +94,16 @@ struct EnhancementCandidateSearch {
 
         // Adjust hue and lightness in small steps
         let maxSteps = 20
-        var currentColor = color
 
         for _ in 0..<maxSteps {
             // Adjust lightness
-            if needDarker {
-                lightness = max(0, lightness - 0.05)
-            } else {
-                lightness = min(1, lightness + 0.05)
-            }
+            lightness = nextLightness(lightness, darker: needDarker)
 
             // Adjust hue slightly
             hue = fmod(hue + 0.02, 1.0)
 
             // Create the adjusted color
-            currentColor = Color(hue: hue, saturation: saturation, lightness: lightness)
+            let currentColor = Color(hue: hue, saturation: saturation, lightness: lightness)
 
             // Check if it meets the contrast requirements
             if isAccepted(currentColor) {
@@ -140,7 +129,6 @@ struct EnhancementCandidateSearch {
 
         // Adjust hue and saturation in small steps
         let maxSteps = 20
-        var currentColor = color
 
         for _ in 0..<maxSteps {
             // Adjust saturation
@@ -150,7 +138,7 @@ struct EnhancementCandidateSearch {
             hue = fmod(hue + 0.02, 1.0)
 
             // Create the adjusted color
-            currentColor = Color(hue: hue, saturation: saturation, lightness: lightness)
+            let currentColor = Color(hue: hue, saturation: saturation, lightness: lightness)
 
             // Check if it meets the contrast requirements
             if isAccepted(currentColor) {
@@ -181,7 +169,6 @@ struct EnhancementCandidateSearch {
 
         // Adjust LAB values in small steps
         let maxSteps = 30
-        var currentColor = color
         for step in 0..<maxSteps {
             // Preserve the historical schedule: the old >20 branch was unreachable.
             let stepSize = step > 10 ? 4.0 : 2.0
@@ -196,7 +183,7 @@ struct EnhancementCandidateSearch {
             let newB = originalB + CGFloat(cos(Double(step) * 0.2) * 2)
 
             // Create the adjusted color
-            currentColor = Color(L: newL, a: newA, b: newB)
+            let currentColor = Color(L: newL, a: newA, b: newB)
 
             // Check if it meets the contrast requirements
             if isAccepted(currentColor) {

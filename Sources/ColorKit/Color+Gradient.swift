@@ -85,12 +85,7 @@ public extension Color {
         guard steps > 1 else { return [self] }
 
         var colors: [Color] = []
-
-        for step in 0..<steps {
-            let amount = CGFloat(step) / CGFloat(steps - 1)
-            colors.append(interpolated(with: to, amount: amount, in: colorSpace))
-        }
-
+        appendRamp(to: to, steps: steps, in: colorSpace, into: &colors)
         return colors
     }
 
@@ -126,7 +121,7 @@ public extension Color {
     ///   - colorSpace: The color space for interpolation (default: .hsl).
     /// - Returns: An array of colors from this color to its complement.
     func complementaryGradient(steps: Int, in colorSpace: GradientColorSpace = .hsl) -> [Color] {
-        guard let hsl = self.hslComponents(), steps > 1 else { return [self] }
+        guard steps > 1, let hsl = self.hslComponents() else { return [self] }
 
         // Create complementary color (opposite on the color wheel)
         let complementaryHue = fmod(hsl.hue + 0.5, 1.0)
@@ -169,7 +164,7 @@ public extension Color {
     ///   - colorSpace: The color space for interpolation (default: .hsl).
     /// - Returns: An array of analogous colors forming a gradient.
     func analogousGradient(steps: Int, angle: CGFloat = 0.0833, in colorSpace: GradientColorSpace = .hsl) -> [Color] {
-        guard let hsl = self.hslComponents(), steps > 1 else { return [self] }
+        guard steps > 1, let hsl = self.hslComponents() else { return [self] }
 
         // Calculate start and end hues for analogous colors
         let startHue = fmod(hsl.hue - angle / 2 + 1.0, 1.0)
@@ -212,7 +207,7 @@ public extension Color {
     ///   - colorSpace: The color space for interpolation (default: .hsl).
     /// - Returns: An array of colors forming a triadic gradient.
     func triadicGradient(steps: Int, in colorSpace: GradientColorSpace = .hsl) -> [Color] {
-        guard let hsl = self.hslComponents(), steps > 1 else { return [self] }
+        guard steps > 1, let hsl = self.hslComponents() else { return [self] }
 
         // Create triadic colors (120° apart on the color wheel)
         let triad1Hue = fmod(hsl.hue + 1.0 / 3.0, 1.0)
@@ -256,7 +251,7 @@ public extension Color {
     ///   - lightnessRange: The range of lightness values (default: 0.1...0.9).
     /// - Returns: An array of colors forming a monochromatic gradient.
     func monochromaticGradient(steps: Int, lightnessRange: ClosedRange<CGFloat> = 0.1...0.9) -> [Color] {
-        guard let hsl = self.hslComponents(), steps > 1 else { return [self] }
+        guard steps > 1, let hsl = self.hslComponents() else { return [self] }
 
         var colors: [Color] = []
         let lightnessStep = (lightnessRange.upperBound - lightnessRange.lowerBound) / CGFloat(steps - 1)
@@ -301,7 +296,7 @@ public extension Color {
     ///   - colorSpace: The color space for interpolation (default: .hsl).
     /// - Returns: An array of colors forming a split-complementary gradient.
     func splitComplementaryGradient(steps: Int, angle: CGFloat = 0.0833, in colorSpace: GradientColorSpace = .hsl) -> [Color] {
-        guard let hsl = self.hslComponents(), steps > 1 else { return [self] }
+        guard steps > 1, let hsl = self.hslComponents() else { return [self] }
 
         // Calculate the complement and its adjacent colors
         let complementHue = fmod(hsl.hue + 0.5, 1.0)
@@ -348,7 +343,7 @@ public extension Color {
     ///   - colorSpace: The color space for interpolation (default: .hsl).
     /// - Returns: An array of colors forming a tetradic gradient.
     func tetradicGradient(steps: Int, angle: CGFloat = 0.25, in colorSpace: GradientColorSpace = .hsl) -> [Color] {
-        guard let hsl = self.hslComponents(), steps > 1 else { return [self] }
+        guard steps > 1, let hsl = self.hslComponents() else { return [self] }
 
         // Calculate the four tetradic colors
         let hue2 = fmod(hsl.hue + angle, 1.0)
@@ -362,11 +357,19 @@ public extension Color {
         return gradient(through: [self, color2, color3, color4, self], steps: steps, in: colorSpace)
     }
 
+    private func appendRamp(to end: Color, steps: Int, in space: GradientColorSpace, into output: inout [Color]) {
+        // The previous segment already supplied the join.
+        let first = output.isEmpty ? 0 : 1
+        for step in first..<steps {
+            let amount = CGFloat(step) / CGFloat(steps - 1)
+            output.append(interpolated(with: end, amount: amount, in: space))
+        }
+    }
+
     private func gradient(through stops: [Color], steps: Int, in colorSpace: GradientColorSpace) -> [Color] {
         var result: [Color] = []
         for (start, end) in zip(stops, stops.dropFirst()) {
-            let segment = start.linearGradient(to: end, steps: steps, in: colorSpace)
-            result.append(contentsOf: segment.dropFirst(result.isEmpty ? 0 : 1))
+            start.appendRamp(to: end, steps: steps, in: colorSpace, into: &result)
         }
         return result
     }
@@ -402,13 +405,14 @@ public extension Color {
     /// - Returns: The interpolated color.
     func interpolated(with color: Color, amount: CGFloat, in colorSpace: GradientColorSpace = .rgb) -> Color {
         let clampedAmount = max(0, min(1, amount))
+        let cacheSpace = String(describing: colorSpace)
 
         // Check cache first
         if let cachedColor = ColorCache.shared.getCachedInterpolatedColor(
             color1: self,
             with: color,
             amount: clampedAmount,
-            colorSpace: String(describing: colorSpace)
+            colorSpace: cacheSpace
         ) {
             return cachedColor
         }
@@ -429,7 +433,7 @@ public extension Color {
             color1: self,
             with: color,
             amount: clampedAmount,
-            colorSpace: String(describing: colorSpace),
+            colorSpace: cacheSpace,
             result: result
         )
 

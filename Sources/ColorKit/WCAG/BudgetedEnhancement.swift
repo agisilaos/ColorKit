@@ -6,24 +6,32 @@ struct BudgetedEnhancement {
 
     func result(for original: Color, against background: Color) -> ColorAccessibilityResult {
         let budget = configuration.maxPerceptualDistance
-        let originalContrast = StrictWCAGContrast.measure(foreground: original, background: background).ratio
+        let resolvedOriginal = ResolvedSRGBA.resolve(original)
+        let resolvedBackground = ResolvedSRGBA.resolve(background)
+        let originalContrast = StrictWCAGContrast.measure(
+            resolvedForeground: resolvedOriginal, resolvedBackground: resolvedBackground
+        ).ratio
         guard AccessibilityEnhancer.Configuration.isValidDistanceBudget(budget) else {
             return result(color: original, contrast: originalContrast, distance: nil)
         }
-        let resolvedOriginal = ResolvedSRGBA.resolve(original)
+        let originalLAB = Color.comparisonLAB(resolvedOriginal)
         let originalResult = result(
             color: original,
             contrast: originalContrast,
-            distance: distance(from: resolvedOriginal, to: original)
+            distance: originalLAB == nil ? nil : 0
         )
-        guard originalResult.status == .bestEffort, budget > 0 else { return originalResult }
+        guard originalResult.status == .bestEffort, budget > 0, let originalLAB else { return originalResult }
 
         var passing: ColorAccessibilityResult?
         var bestEffort = originalResult
         func examine(_ candidate: Color) {
-            guard let distance = distance(from: resolvedOriginal, to: candidate), distance <= budget,
-                  let contrast = StrictWCAGContrast.measure(foreground: candidate, background: background).ratio
-            else { return }
+            let resolved = ResolvedSRGBA.resolve(candidate)
+            guard let candidateLAB = Color.comparisonLAB(resolved) else { return }
+            let distance = CIEDE2000.difference(between: originalLAB, and: candidateLAB)
+            guard distance <= budget,
+                  let contrast = StrictWCAGContrast.measure(
+                      resolvedForeground: resolved, resolvedBackground: resolvedBackground
+                  ).ratio else { return }
             let candidateResult = result(color: candidate, contrast: contrast, distance: distance)
             if candidateResult.meetsTarget {
                 if passing == nil || (
@@ -44,15 +52,13 @@ struct BudgetedEnhancement {
             against: background
         ) { candidate in
             examine(candidate)
-            return false
+            // Only minimumChange ranks later passes by distance.
+            return passing != nil && configuration.strategy != .minimumChange
         }
-        examine(fallback)
-
+        if passing == nil || configuration.strategy == .minimumChange {
+            examine(fallback)
+        }
         return passing ?? bestEffort
-    }
-
-    private func distance(from original: ResolvedSRGBA?, to candidate: Color) -> Double? {
-        Color.perceptualDistance(first: original, second: ResolvedSRGBA.resolve(candidate))
     }
 
     private func result(color: Color, contrast: Double?, distance: Double?) -> ColorAccessibilityResult {

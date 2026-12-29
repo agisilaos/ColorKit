@@ -293,50 +293,28 @@ public class AccessibilityEnhancer {
     ) -> [Color] {
         guard requestedCount > 0 else { return [] }
 
-        let distinctnessThreshold = 5.0
         var variants: [Color] = []
+        for config in variantConfigurations {
+            let variant = AccessibilityEnhancer(configuration: config).enhanceColor(color, against: backgroundColor)
+            if !variants.contains(where: { $0.isPerceptuallySimilar(to: variant, threshold: 5) }) {
+                variants.append(variant)
+                if variants.count == requestedCount { break }
+            }
+        }
+        return variants
+    }
 
-        // Create variants with different strategies
-        let strategies: [AdjustmentStrategy] = [.preserveHue, .preserveSaturation, .preserveLightness, .minimumChange]
-
-        for strategy in strategies {
-            let enhancer = AccessibilityEnhancer(configuration: Configuration(
+    private var variantConfigurations: [Configuration] {
+        let strategies = AdjustmentStrategy.allCases.map { ($0, configuration.preferDarker) }
+            + [(configuration.strategy, !configuration.preferDarker)]
+        return strategies.map { strategy, darker in
+            Configuration(
                 targetLevel: configuration.targetLevel,
                 strategy: strategy,
                 maxPerceptualDistance: configuration.maxPerceptualDistance,
-                preferDarker: configuration.preferDarker
-            ))
-
-            let variant = enhancer.enhanceColor(color, against: backgroundColor)
-            if !variants.contains(where: {
-                $0.isPerceptuallySimilar(to: variant, threshold: distinctnessThreshold)
-            }) {
-                variants.append(variant)
-            }
-
-            if variants.count >= requestedCount {
-                break
-            }
+                preferDarker: darker
+            )
         }
-
-        // If needed, try the configured strategy once in the opposite direction.
-        if variants.count < requestedCount {
-            let enhancer = AccessibilityEnhancer(configuration: Configuration(
-                targetLevel: configuration.targetLevel,
-                strategy: configuration.strategy,
-                maxPerceptualDistance: configuration.maxPerceptualDistance,
-                preferDarker: !configuration.preferDarker
-            ))
-
-            let variant = enhancer.enhanceColor(color, against: backgroundColor)
-            if !variants.contains(where: {
-                $0.isPerceptuallySimilar(to: variant, threshold: distinctnessThreshold)
-            }) {
-                variants.append(variant)
-            }
-        }
-
-        return Array(variants.prefix(requestedCount))
     }
 
     /// Suggests in-budget variants with measured outcomes, retaining best-effort entries.
@@ -359,24 +337,16 @@ public class AccessibilityEnhancer {
     ) -> [ColorAccessibilityResult] {
         guard requestedCount > 0 else { return [] }
         var variants: [ColorAccessibilityResult] = []
-        let strategies = AdjustmentStrategy.allCases.map { ($0, configuration.preferDarker) }
-            + [(configuration.strategy, !configuration.preferDarker)]
-        for (strategy, preferDarker) in strategies {
-            let result = BudgetedEnhancement(configuration: Configuration(
-                targetLevel: configuration.targetLevel,
-                strategy: strategy,
-                maxPerceptualDistance: configuration.maxPerceptualDistance,
-                preferDarker: preferDarker
-            )).result(for: color, against: backgroundColor)
+        var accepted: [LABColor] = []
+        for config in variantConfigurations {
+            let result = BudgetedEnhancement(configuration: config).result(for: color, against: backgroundColor)
             if result.status == .invalidConfiguration || result.status == .unavailable {
                 return [result]
             }
-            let isDistinct = variants.allSatisfy { existing in
-                guard case let .available(difference) = existing.color.comparisonResult(with: result.color)
-                else { return false }
-                return difference.perceptualDifference >= 5
-            }
-            if isDistinct { variants.append(result) }
+            guard let lab = Color.comparisonLAB(ResolvedSRGBA.resolve(result.color)),
+                  accepted.allSatisfy({ CIEDE2000.difference(between: $0, and: lab) >= 5 }) else { continue }
+            accepted.append(lab)
+            variants.append(result)
             if variants.count == requestedCount { break }
         }
         return variants

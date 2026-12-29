@@ -229,36 +229,28 @@ public struct AccessiblePaletteGenerator {
             palette.append(.white)
         }
 
-        // Generate additional colors to reach the desired palette size
-        let maxAttempts = 100 // Prevent infinite loops
-        var attempts = 0
+        guard palette.count < configuration.paletteSize else { return palette }
+        var accepted = palette.compactMap { $0.hslComponents() }
+        func appendIfDistinct(_ candidate: Color) {
+            if let components = candidate.hslComponents() {
+                guard !accepted.contains(where: { areColorsSimilar($0, components) }) else { return }
+                accepted.append(components)
+            }
+            palette.append(candidate)
+        }
 
-        while palette.count < configuration.paletteSize && attempts < maxAttempts {
-            attempts += 1
-
-            // Generate a new color that contrasts well with the seed color
-            if let newColor = generateContrastingColor(for: seedColor, using: &random) {
-                // Ensure the new color is distinct from existing colors
-                if !palette.contains(where: { areColorsSimilar($0, newColor) }) {
-                    palette.append(newColor)
-                }
+        // Only a viable seed consumes random draws. Keep one draw per attempt.
+        if let hsl = seedColor.hslComponents() {
+            for _ in 0..<100 {
+                appendIfDistinct(generateContrastingColor(for: seedColor, hsl: hsl, using: &random))
+                if palette.count == configuration.paletteSize { return palette }
             }
         }
 
-        // If we couldn't generate enough colors, fill with some default ones
-        if palette.count < configuration.paletteSize {
-            let defaultColors: [Color] = [.red, .green, .blue, .orange, .purple, .yellow, .pink]
-
-            for color in defaultColors {
-                if palette.count >= configuration.paletteSize {
-                    break
-                }
-                if !palette.contains(where: { areColorsSimilar($0, color) }) {
-                    palette.append(color)
-                }
-            }
+        for color in [Color.red, .green, .blue, .orange, .purple, .yellow, .pink] {
+            appendIfDistinct(color)
+            if palette.count == configuration.paletteSize { break }
         }
-
         return palette
     }
 
@@ -308,9 +300,11 @@ public struct AccessiblePaletteGenerator {
         against backgroundColor: Color,
         using random: inout R
     ) -> [ColorAccessibilityResult] {
-        generatePalette(from: seedColor, using: &random).map {
+        let palette = generatePalette(from: seedColor, using: &random)
+        let background = ResolvedSRGBA.resolve(backgroundColor)
+        return palette.map {
             $0.accessibilityResult(
-                against: backgroundColor,
+                resolvedBackground: background,
                 targetLevel: configuration.targetLevel
             )
         }
@@ -353,10 +347,11 @@ public struct AccessiblePaletteGenerator {
         // Use simpler, more deterministic approach for theme generation
 
         // Find a good background color (usually white or a very light color)
-        let backgroundColor = seedColor.wcagRelativeLuminance() > 0.5 ? Color.black : Color.white
+        let darkBackground = seedColor.wcagRelativeLuminance() > 0.5
+        let backgroundColor = darkBackground ? Color.black : Color.white
 
         // Find a good text color that contrasts with the background
-        let textColor = backgroundColor == Color.white ? Color.black : Color.white
+        let textColor = darkBackground ? Color.white : Color.black
 
         // Generate a complementary color for accent
         guard let hsl = seedColor.hslComponents() else {
@@ -391,6 +386,8 @@ public struct AccessiblePaletteGenerator {
 
     // MARK: - Private Helper Methods
 
+    private typealias HSL = (hue: CGFloat, saturation: CGFloat, lightness: CGFloat)
+
     /// Generates a color that contrasts well with the given color.
     ///
     /// This method creates a new color by:
@@ -400,13 +397,9 @@ public struct AccessiblePaletteGenerator {
     /// 4. Verifying the contrast ratio
     private func generateContrastingColor<R: RandomNumberGenerator>(
         for color: Color,
+        hsl: HSL,
         using random: inout R
-    ) -> Color? {
-        // Get the HSL components of the color
-        guard let hsl = color.hslComponents() else {
-            return nil
-        }
-
+    ) -> Color {
         // Shift hue using the supplied sequence; retain the existing lightness heuristic.
         let hueShift = Double.random(in: 0.2...0.8, using: &random)
         let newHue = (hsl.hue + hueShift).truncatingRemainder(dividingBy: 1.0)
@@ -433,14 +426,9 @@ public struct AccessiblePaletteGenerator {
     }
 
     /// Determines if two colors are visually similar
-    private func areColorsSimilar(_ color1: Color, _ color2: Color) -> Bool {
-        guard let hsl1 = color1.hslComponents(),
-              let hsl2 = color2.hslComponents() else {
-            return false
-        }
-
-        // Calculate the difference in hue, saturation, and lightness
-        let hueDiff = min(abs(hsl1.hue - hsl2.hue), 1 - abs(hsl1.hue - hsl2.hue))
+    private func areColorsSimilar(_ hsl1: HSL, _ hsl2: HSL) -> Bool {
+        let turns = abs(hsl1.hue - hsl2.hue)
+        let hueDiff = min(turns, 1 - turns)
         let saturationDiff = abs(hsl1.saturation - hsl2.saturation)
         let lightnessDiff = abs(hsl1.lightness - hsl2.lightness)
 

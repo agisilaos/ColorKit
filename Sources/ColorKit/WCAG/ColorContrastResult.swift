@@ -153,8 +153,10 @@ enum StrictWCAGContrast {
     /// A translucent foreground is composited over the background, which supplies the
     /// context its contrast depends on. A translucent background has no such context.
     static func measure(foreground: Color, background: Color) -> ColorContrastResult {
-        let resolvedForeground = ResolvedSRGBA.resolve(foreground)
-        let resolvedBackground = ResolvedSRGBA.resolve(background)
+        measure(resolvedForeground: ResolvedSRGBA.resolve(foreground), resolvedBackground: ResolvedSRGBA.resolve(background))
+    }
+
+    static func measure(resolvedForeground: ResolvedSRGBA?, resolvedBackground: ResolvedSRGBA?) -> ColorContrastResult {
         let foregroundIssues = issues(for: resolvedForeground, asBackground: false)
         let backgroundIssues = issues(for: resolvedBackground, asBackground: true)
 
@@ -167,19 +169,15 @@ enum StrictWCAGContrast {
             )
         }
 
-        let backgroundComponents = components(of: resolvedBackground)
-        let compositedComponents = composite(resolvedForeground, over: resolvedBackground)
-
-        return .available(
-            ContrastMeasurement(
-                ratio: SRGBColorConversion.wcagContrastRatio(
-                    between: compositedComponents,
-                    and: backgroundComponents
-                ),
-                foregroundLuminance: SRGBColorConversion.wcagRelativeLuminance(compositedComponents),
-                backgroundLuminance: SRGBColorConversion.wcagRelativeLuminance(backgroundComponents)
-            )
+        let foregroundLuminance = SRGBColorConversion.wcagRelativeLuminance(
+            composite(resolvedForeground, over: resolvedBackground)
         )
+        let backgroundLuminance = SRGBColorConversion.wcagRelativeLuminance(components(of: resolvedBackground))
+        return .available(ContrastMeasurement(
+            ratio: SRGBColorConversion.contrastRatio(foregroundLuminance, backgroundLuminance),
+            foregroundLuminance: foregroundLuminance,
+            backgroundLuminance: backgroundLuminance
+        ))
     }
 
     /// The reasons one resolved input cannot participate, in the role it was supplied in.

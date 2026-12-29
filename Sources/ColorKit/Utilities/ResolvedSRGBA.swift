@@ -10,6 +10,9 @@ import AppKit
 /// A finite, nonlinear sRGB snapshot with unpremultiplied alpha.
 /// RGB may extend beyond 0–1; consumers decide whether that range is representable.
 struct ResolvedSRGBA {
+    private static let standardSpace = CGColorSpace(name: CGColorSpace.sRGB)
+    static let extendedSpace = CGColorSpace(name: CGColorSpace.extendedSRGB)
+
     let red: CGFloat
     let green: CGFloat
     let blue: CGFloat
@@ -46,8 +49,7 @@ struct ResolvedSRGBA {
               components.allSatisfy({ $0.isFinite }),
               let alpha = components.last,
               (0...1).contains(alpha) else { return .failure(.invalidComponents) }
-        guard let sRGB = CGColorSpace(name: CGColorSpace.sRGB),
-              let extendedSRGB = CGColorSpace(name: CGColorSpace.extendedSRGB) else {
+        guard let sRGB = standardSpace, let extendedSRGB = extendedSpace else {
             return .failure(.colorSpaceConversionFailed)
         }
 
@@ -102,5 +104,15 @@ enum AppearanceResolvedSRGBA {
         #endif
 
         return (Double(red), Double(green), Double(blue), Double(alpha))
+    }
+}
+
+extension ResolvedSRGBA {
+    static func xyzFromLinearRGB(_ r: Double, _ g: Double, _ b: Double) -> (x: Double, y: Double, z: Double) {
+        (
+            x: r * 0.4124564 + g * 0.3575761 + b * 0.1804375,
+            y: r * 0.2126729 + g * 0.7151522 + b * 0.0721750,
+            z: r * 0.0193339 + g * 0.1191920 + b * 0.9503041
+        )
     }
 }

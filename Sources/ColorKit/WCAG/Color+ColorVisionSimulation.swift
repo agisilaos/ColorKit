@@ -92,7 +92,7 @@ public extension Color {
 
 private extension CGFloat {
     var linearizedSRGB: Self {
-        self <= 0.04045 ? self / 12.92 : pow((self + 0.055) / 1.055, 2.4)
+        CGFloat(SRGBColorConversion.wcagLinearized(Double(self)))
     }
 
     var nonlinearSRGB: Self {

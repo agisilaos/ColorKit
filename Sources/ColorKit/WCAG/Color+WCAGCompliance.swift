@@ -207,10 +207,10 @@ public extension Color {
 
         return WCAGComplianceResult(
             contrastRatio: ratio,
-            passesAA: ratio >= 4.5,
-            passesAALarge: ratio >= 3.0,
-            passesAAA: ratio >= 7.0,
-            passesAAALarge: ratio >= 4.5
+            passesAA: ratio >= WCAGContrastLevel.AA.minimumRatio,
+            passesAALarge: ratio >= WCAGContrastLevel.AALarge.minimumRatio,
+            passesAAA: ratio >= WCAGContrastLevel.AAA.minimumRatio,
+            passesAAALarge: ratio >= WCAGContrastLevel.AAALarge.minimumRatio
         )
     }
 

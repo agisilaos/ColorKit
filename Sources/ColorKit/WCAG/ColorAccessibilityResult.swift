@@ -93,12 +93,18 @@ public extension Color {
         against backgroundColor: Color,
         targetLevel: WCAGContrastLevel = .AA
     ) -> ColorAccessibilityResult {
+        accessibilityResult(resolvedBackground: ResolvedSRGBA.resolve(backgroundColor), targetLevel: targetLevel)
+    }
+
+    internal func accessibilityResult(
+        resolvedBackground: ResolvedSRGBA?, targetLevel: WCAGContrastLevel
+    ) -> ColorAccessibilityResult {
         ColorAccessibilityResult(
             color: self,
             targetLevel: targetLevel,
             contrastRatio: StrictWCAGContrast.measure(
-                foreground: self,
-                background: backgroundColor
+                resolvedForeground: ResolvedSRGBA.resolve(self),
+                resolvedBackground: resolvedBackground
             ).ratio
         )
     }

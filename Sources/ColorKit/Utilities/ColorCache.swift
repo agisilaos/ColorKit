@@ -30,11 +30,16 @@ public final class ColorCache: @unchecked Sendable {
     /// Maximum number of entries to store in each cache
     private let maxCacheSize = 100
 
-    /// Cache for LAB color components
-    private let labCache = NSCache<NSString, NSArray>()
+    private final class Components<Value: Sendable>: Sendable {
+        let value: Value
 
-    /// Cache for HSL color components
-    private let hslCache = NSCache<NSString, NSArray>()
+        init(_ value: Value) {
+            self.value = value
+        }
+    }
+
+    private let labCache = NSCache<NSString, Components<(L: CGFloat, a: CGFloat, b: CGFloat)>>()
+    private let hslCache = NSCache<NSString, Components<(hue: CGFloat, saturation: CGFloat, lightness: CGFloat)>>()
 
     /// Cache for WCAG luminance values
     private let luminanceCache = NSCache<NSString, NSNumber>()
@@ -42,14 +47,13 @@ public final class ColorCache: @unchecked Sendable {
     /// Cache for WCAG contrast ratios
     private let contrastRatioCache = NSCache<NSString, NSNumber>()
 
-    /// Cache for blended colors
-#if canImport(AppKit)
-    private let blendedColorCache = NSCache<NSString, NSColor>()
-    private let interpolatedColorCache = NSCache<NSString, NSColor>()
-#elseif canImport(UIKit)
-    private let blendedColorCache = NSCache<NSString, UIColor>()
-    private let interpolatedColorCache = NSCache<NSString, UIColor>()
-#endif
+    #if canImport(AppKit)
+    private typealias PlatformColor = NSColor
+    #elseif canImport(UIKit)
+    private typealias PlatformColor = UIColor
+    #endif
+    private let blendedColorCache = NSCache<NSString, PlatformColor>()
+    private let interpolatedColorCache = NSCache<NSString, PlatformColor>()
 
     /// Creates an independent cache for internal use and tests.
     init() {
@@ -67,23 +71,13 @@ public final class ColorCache: @unchecked Sendable {
     /// Gets cached LAB components for a color, or nil if not cached
     func getCachedLABComponents(for color: Color) -> (L: CGFloat, a: CGFloat, b: CGFloat)? {
         guard let key = cacheKey(for: color) else { return nil }
-        guard let array = labCache.object(forKey: key) else { return nil }
-
-        guard array.count == 3,
-              let L = array[0] as? CGFloat,
-              let a = array[1] as? CGFloat,
-              let b = array[2] as? CGFloat else {
-            return nil
-        }
-
-        return (L, a, b)
+        return labCache.object(forKey: key)?.value
     }
 
     /// Caches LAB components for a color
     func cacheLABComponents(for color: Color, L: CGFloat, a: CGFloat, b: CGFloat) {
         guard let key = cacheKey(for: color) else { return }
-        let array = [L, a, b] as NSArray
-        labCache.setObject(array, forKey: key)
+        labCache.setObject(Components((L, a, b)), forKey: key)
     }
 
     // MARK: - HSL Caching
@@ -91,23 +85,13 @@ public final class ColorCache: @unchecked Sendable {
     /// Gets cached HSL components for a color, or nil if not cached
     func getCachedHSLComponents(for color: Color) -> (hue: CGFloat, saturation: CGFloat, lightness: CGFloat)? {
         guard let key = cacheKey(for: color) else { return nil }
-        guard let array = hslCache.object(forKey: key) else { return nil }
-
-        guard array.count == 3,
-              let hue = array[0] as? CGFloat,
-              let saturation = array[1] as? CGFloat,
-              let lightness = array[2] as? CGFloat else {
-            return nil
-        }
-
-        return (hue, saturation, lightness)
+        return hslCache.object(forKey: key)?.value
     }
 
     /// Caches HSL components for a color
     func cacheHSLComponents(for color: Color, hue: CGFloat, saturation: CGFloat, lightness: CGFloat) {
         guard let key = cacheKey(for: color) else { return }
-        let array = [hue, saturation, lightness] as NSArray
-        hslCache.setObject(array, forKey: key)
+        hslCache.setObject(Components((hue, saturation, lightness)), forKey: key)
     }
 
     // MARK: - WCAG Caching
@@ -196,13 +180,7 @@ public final class ColorCache: @unchecked Sendable {
     public func getCachedBlendedColor(color1: Color, with color2: Color, blendMode: String) -> Color? {
         guard let key = blendCacheKey(for: color1, with: color2, blendMode: blendMode) else { return nil }
 
-        #if canImport(AppKit)
         return blendedColorCache.object(forKey: key).map { Color($0) }
-        #elseif canImport(UIKit)
-        return blendedColorCache.object(forKey: key).map { Color($0) }
-        #else
-        return nil
-        #endif
     }
 
     /// Cache blended color
@@ -213,18 +191,18 @@ public final class ColorCache: @unchecked Sendable {
     ///   - result: The resulting blended color
     public func cacheBlendedColor(color1: Color, with color2: Color, blendMode: String, result: Color) {
         guard let key = blendCacheKey(for: color1, with: color2, blendMode: blendMode) else { return }
-        cacheColor(result, forKey: key)
+        cacheColor(result, in: blendedColorCache, forKey: key)
     }
 
-    private func cacheColor(_ color: Color, forKey key: NSString) {
+    private func cacheColor(_ color: Color, in cache: NSCache<NSString, PlatformColor>, forKey key: NSString) {
         guard let cgColor = color.cgColor else { return }
 
         #if canImport(AppKit)
         if let nsColor = NSColor(cgColor: cgColor) {
-            blendedColorCache.setObject(nsColor, forKey: key)
+            cache.setObject(nsColor, forKey: key)
         }
         #elseif canImport(UIKit)
-        blendedColorCache.setObject(UIColor(cgColor: cgColor), forKey: key)
+        cache.setObject(UIColor(cgColor: cgColor), forKey: key)
         #endif
     }
 
@@ -245,13 +223,7 @@ public final class ColorCache: @unchecked Sendable {
     public func getCachedInterpolatedColor(color1: Color, with color2: Color, amount: CGFloat, colorSpace: String) -> Color? {
         guard let key = interpolationCacheKey(for: color1, with: color2, amount: amount, colorSpace: colorSpace) else { return nil }
 
-        #if canImport(AppKit)
         return interpolatedColorCache.object(forKey: key).map { Color($0) }
-        #elseif canImport(UIKit)
-        return interpolatedColorCache.object(forKey: key).map { Color($0) }
-        #else
-        return nil
-        #endif
     }
 
     /// Cache interpolated color
@@ -263,16 +235,7 @@ public final class ColorCache: @unchecked Sendable {
     ///   - result: The resulting interpolated color
     public func cacheInterpolatedColor(color1: Color, with color2: Color, amount: CGFloat, colorSpace: String, result: Color) {
         guard let key = interpolationCacheKey(for: color1, with: color2, amount: amount, colorSpace: colorSpace) else { return }
-        guard let cgColor = result.cgColor else { return }
-
-        #if canImport(AppKit)
-        if let nsColor = NSColor(cgColor: cgColor) {
-            interpolatedColorCache.setObject(nsColor, forKey: key)
-        }
-        #elseif canImport(UIKit)
-        let uiColor = UIColor(cgColor: cgColor)
-        interpolatedColorCache.setObject(uiColor, forKey: key)
-        #endif
+        cacheColor(result, in: interpolatedColorCache, forKey: key)
     }
 
     /// Clear all cached interpolated colors
@@ -282,24 +245,24 @@ public final class ColorCache: @unchecked Sendable {
 
     // MARK: - Helper Methods
 
-    private static let SUPPORTED_SPACE_NAMES: Set<String> = [
-        CGColorSpace.sRGB as String,
-        CGColorSpace.linearSRGB as String,
-        CGColorSpace.extendedSRGB as String,
-        CGColorSpace.extendedLinearSRGB as String,
-        CGColorSpace.displayP3 as String,
-        CGColorSpace.genericGrayGamma2_2 as String,
-        CGColorSpace.linearGray as String,
-        CGColorSpace.extendedGray as String,
-        CGColorSpace.extendedLinearGray as String
-    ]
+    private static let supportedSpaces: [String: CGColorSpace] = {
+        let names = [
+            CGColorSpace.sRGB, CGColorSpace.linearSRGB, CGColorSpace.extendedSRGB,
+            CGColorSpace.extendedLinearSRGB, CGColorSpace.displayP3, CGColorSpace.genericGrayGamma2_2,
+            CGColorSpace.linearGray, CGColorSpace.extendedGray, CGColorSpace.extendedLinearGray
+        ]
+        var spaces: [String: CGColorSpace] = [:]
+        for name in names {
+            spaces[name as String] = CGColorSpace(name: name)
+        }
+        return spaces
+    }()
 
     private func cacheKey(for color: Color) -> NSString? {
         guard let cgColor = color.cgColor,
               let space = cgColor.colorSpace,
               let name = space.name,
-              Self.SUPPORTED_SPACE_NAMES.contains(name as String),
-              let supportedSpace = CGColorSpace(name: name),
+              let supportedSpace = Self.supportedSpaces[name as String],
               CFEqual(space, supportedSpace),
               let components = cgColor.components,
               components.count == supportedSpace.numberOfComponents + 1,
@@ -312,8 +275,9 @@ public final class ColorCache: @unchecked Sendable {
     private func contrastCacheKey(for color1: Color, with color2: Color) -> NSString? {
         guard let key1 = cacheKey(for: color1),
               let key2 = cacheKey(for: color2) else { return nil }
-        let keys = [key1 as String, key2 as String].sorted()
-        return keys.joined(separator: "|") as NSString
+        let first = key1 as String
+        let second = key2 as String
+        return (first < second ? "\(first)|\(second)" : "\(second)|\(first)") as NSString
     }
 
     private func blendCacheKey(for color1: Color, with color2: Color, blendMode: String) -> NSString? {

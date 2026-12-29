@@ -220,11 +220,8 @@ private enum ComponentConversion {
         let r = linearize(rgb.red)
         let g = linearize(rgb.green)
         let b = linearize(rgb.blue)
-        let xyz = XYZComponents(
-            x: (r * 0.4124564 + g * 0.3575761 + b * 0.1804375) * 100,
-            y: (r * 0.2126729 + g * 0.7151522 + b * 0.0721750) * 100,
-            z: (r * 0.0193339 + g * 0.1191920 + b * 0.9503041) * 100
-        )
+        let normalized = ResolvedSRGBA.xyzFromLinearRGB(r, g, b)
+        let xyz = XYZComponents(x: normalized.x * 100, y: normalized.y * 100, z: normalized.z * 100)
         guard xyz.x.isFinite, xyz.y.isFinite, xyz.z.isFinite else { return .failure(.nonfiniteResult) }
         return .success(xyz)
     }
