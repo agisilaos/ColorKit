@@ -293,7 +293,9 @@ public struct AccessibilityLabPreview: View {
                     previewBox(text: "Sample Text", textColor: foregroundColor)
                 }
 
-                if let ratio = foregroundColor.contrastResult(with: backgroundColor).ratio {
+                switch foregroundColor.contrastResult(with: backgroundColor) {
+                case .available(let measurement):
+                    let ratio = measurement.ratio
                     let levels = Self.levels(fontSize: fontSize, bold: isBold)
                     Text("Original contrast \(String(format: "%.2f", ratio)):1")
                         .font(.headline.monospacedDigit())
@@ -307,8 +309,14 @@ public struct AccessibilityLabPreview: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
-                } else {
-                    Text("Contrast unavailable. Choose a fixed, opaque background.")
+                case .unavailable(let issues):
+                    Text("Contrast unavailable")
+                    if !issues.foreground.isEmpty {
+                        Text("Choose a fixed text color within sRGB.")
+                    }
+                    if !issues.background.isEmpty {
+                        Text("Choose a fixed, opaque background within sRGB.")
+                    }
                 }
             }
             .padding()
