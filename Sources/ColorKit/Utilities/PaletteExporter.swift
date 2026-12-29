@@ -60,12 +60,14 @@ public enum PaletteExportFormat: String, CaseIterable, Identifiable {
 
 /// A utility for exporting color palettes in various formats
 public struct PaletteExporter {
+    private static let invalidFilenameCharacters = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: ":\\"))
+    private static let width = 800
+    private static let height = 400
+
     static func filename(_ name: String, format: PaletteExportFormat) -> String {
-        let invalid = CharacterSet.controlCharacters.union(CharacterSet(charactersIn: ":\\"))
-        let stem = name
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .components(separatedBy: invalid)
-            .joined(separator: "-")
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let stem = trimmed.rangeOfCharacter(from: invalidFilenameCharacters) == nil
+            ? trimmed : trimmed.components(separatedBy: invalidFilenameCharacters).joined(separator: "-")
         return "\(stem.isEmpty ? "Palette" : stem).\(format.fileExtension)"
     }
 
@@ -106,7 +108,7 @@ public struct PaletteExporter {
         case .svg:
             return exportToSVG(palette: palette, paletteName: paletteName)
         case .ase:
-            return exportToASE(palette: palette, paletteName: paletteName)
+            return exportToASE(palette: palette)
         case .png:
             return exportToPNG(palette: palette, paletteName: paletteName)
         }
@@ -154,34 +156,47 @@ public struct PaletteExporter {
     ///   - paletteName: The name of the palette
     /// - Returns: CSS data representing the palette
     private static func exportToCSS(palette: [PaletteEntry], paletteName: String) -> Data? {
-        let commentName = paletteName.replacingOccurrences(of: "*/", with: "* /")
+        let commentName = paletteName.utf8.contains(47)
+            ? paletteName.replacingOccurrences(of: "*/", with: "* /") : paletteName
         var css = Data("/* \(commentName) Color Palette */\n:root {\n".utf8)
+        css.reserveCapacity(css.count + min(palette.count, 4_096) * 32)
         for entry in palette {
-            guard let cssVarName = cssIdentifierSuffix(entry.name) else { return nil }
-            let hexString = entry.color.hexString() ?? "#000000"
-            css.append(contentsOf: "  --\(cssVarName): \(hexString);\n".utf8)
+            guard !entry.name.isEmpty else { return nil }
+            css.append(contentsOf: "  --".utf8)
+            appendCSSIdentifier(entry.name, to: &css)
+            css.append(contentsOf: ": ".utf8)
+            css.append(contentsOf: (entry.color.hexString() ?? "#000000").utf8)
+            css.append(contentsOf: ";\n".utf8)
         }
         css.append(contentsOf: "}\n".utf8)
         return css
     }
 
-    // The caller supplies the leading "--", so digits and hyphens are valid here.
-    private static func cssIdentifierSuffix(_ name: String) -> String? {
-        guard !name.isEmpty else { return nil }
-        let normalized = name.lowercased().replacingOccurrences(of: " ", with: "-")
-        var result = ""
-        for scalar in normalized.unicodeScalars {
-            switch scalar.value {
-            case 0:
-                result += "\u{FFFD}"
-            case 45, 48...57, 95, 97...122, 0x80...0x10FFFF:
-                result.unicodeScalars.append(scalar)
+    // Only ASCII punctuation needs escaping. Copy the UTF-8 bytes of non-ASCII
+    // scalars verbatim after Unicode lowercasing and space normalization.
+    private static func appendCSSIdentifier(_ name: String, to css: inout Data) {
+        let lower = name.lowercased()
+        let normalized = lower.utf8.contains(32) ? lower.replacingOccurrences(of: " ", with: "-") : lower
+        let bytes = normalized.utf8
+        var start = bytes.startIndex
+        for index in bytes.indices {
+            let byte = bytes[index]
+            switch byte {
+            case 45, 48...57, 95, 97...122, 128...255: continue
             default:
-                // A terminating space prevents a following hex digit joining the escape.
-                result += "\\" + String(scalar.value, radix: 16) + " "
+                css.append(contentsOf: bytes[start..<index])
+                if byte == 0 {
+                    css.append(contentsOf: "\u{FFFD}".utf8)
+                } else {
+                    // Terminate the escape even when a hex digit follows.
+                    css.append(92)
+                    css.append(contentsOf: String(byte, radix: 16).utf8)
+                    css.append(32)
+                }
+                start = bytes.index(after: index)
             }
         }
-        return result
+        css.append(contentsOf: bytes[start...])
     }
 
     /// Export a color palette to SVG format
@@ -191,9 +206,8 @@ public struct PaletteExporter {
     /// - Returns: SVG data representing the palette
     private static func exportToSVG(palette: [PaletteEntry], paletteName: String) -> Data? {
         guard let title = xmlText(paletteName) else { return nil }
-        let width = 800
-        let height = 400
         let swatchWidth = Double(width) / Double(max(palette.count, 1))
+        let widthText = String(swatchWidth)
         let swatchHeight = height
 
         var svg = Data("""
@@ -202,15 +216,17 @@ public struct PaletteExporter {
 
         """.utf8)
 
+        svg.reserveCapacity(svg.count + min(palette.count, 4_096) * 480)
         for (index, entry) in palette.enumerated() {
             guard let name = xmlText(entry.name) else { return nil }
             let x = Double(index) * swatchWidth
+            let center = String(x + swatchWidth / 2)
             let hexString = entry.color.hexString() ?? "#000000"
 
             svg.append(contentsOf: """
-              <rect x="\(x)" y="0" width="\(swatchWidth)" height="\(swatchHeight)" fill="\(hexString)" shape-rendering="crispEdges" />
-              <text x="\(x + swatchWidth / 2)" y="\(swatchHeight - 20)" font-family="Arial" font-size="14" fill="white" text-anchor="middle" stroke="black" stroke-width="0.5">\(name)</text>
-              <text x="\(x + swatchWidth / 2)" y="\(swatchHeight - 40)" font-family="Arial" font-size="12" fill="white" text-anchor="middle" stroke="black" stroke-width="0.5">\(hexString)</text>
+              <rect x="\(x)" y="0" width="\(widthText)" height="\(swatchHeight)" fill="\(hexString)" shape-rendering="crispEdges" />
+              <text x="\(center)" y="\(swatchHeight - 20)" font-family="Arial" font-size="14" fill="white" text-anchor="middle" stroke="black" stroke-width="0.5">\(name)</text>
+              <text x="\(center)" y="\(swatchHeight - 40)" font-family="Arial" font-size="12" fill="white" text-anchor="middle" stroke="black" stroke-width="0.5">\(hexString)</text>
 
             """.utf8)
         }
@@ -246,20 +262,14 @@ public struct PaletteExporter {
     /// Export a color palette to Adobe ASE format
     /// - Parameters:
     ///   - palette: The array of colors to export
-    ///   - paletteName: The name of the palette
     /// - Returns: ASE data representing the palette
-    private static func exportToASE(palette: [PaletteEntry], paletteName: String) -> Data? {
-        // ASE format is binary, this is a simplified implementation
-        var data = Data()
-
-        // ASE file signature "ASEF"
-        data.append(contentsOf: [0x41, 0x53, 0x45, 0x46])
-
-        // Version (1.0)
-        data.append(contentsOf: [0x00, 0x01, 0x00, 0x00])
-
-        // Number of blocks (1 block per color)
+    private static func exportToASE(palette: [PaletteEntry]) -> Data? {
         guard let count = UInt32(exactly: palette.count) else { return nil }
+        // Twelve-byte header followed by at least 28 bytes per color block.
+        var data = Data(capacity: 12 + min(palette.count, 4_096) * 28)
+        data.append(contentsOf: "ASEF".utf8)
+        appendBigEndian(UInt16(1), to: &data)
+        appendBigEndian(UInt16(0), to: &data)
         appendBigEndian(count, to: &data)
 
         for entry in palette {
@@ -276,10 +286,10 @@ public struct PaletteExporter {
 
             // Color name as UTF-16BE with null terminator
             data.append(nameData)
-            data.append(contentsOf: [0x00, 0x00])
+            appendBigEndian(UInt16(0), to: &data)
 
             // Color model ("RGB ")
-            data.append(contentsOf: [0x52, 0x47, 0x42, 0x20])
+            data.append(contentsOf: "RGB ".utf8)
 
             // RGB values as 32-bit floats
             guard appendChannel(rgba.red, to: &data),
@@ -287,7 +297,7 @@ public struct PaletteExporter {
                   appendChannel(rgba.blue, to: &data) else { return nil }
 
             // Color type (0 = global)
-            data.append(contentsOf: [0x00, 0x00])
+            appendBigEndian(UInt16(0), to: &data)
         }
 
         return data
@@ -310,8 +320,6 @@ public struct PaletteExporter {
     ///   - paletteName: The name of the palette
     /// - Returns: PNG data representing the palette
     private static func exportToPNG(palette: [PaletteEntry], paletteName: String) -> Data? {
-        let width = 800
-        let height = 400
         let swatchWidth = CGFloat(width) / CGFloat(max(palette.count, 1))
 
         #if canImport(UIKit)
@@ -362,14 +370,16 @@ public struct PaletteExporter {
             #endif
             // Draw color name and hex value
             let hexString = entry.color.hexString() ?? "#000000"
-            let nameSize = (entry.name as NSString).size(withAttributes: nameAttributes)
-            let hexSize = (hexString as NSString).size(withAttributes: hexAttributes)
+            let nameLabel = entry.name as NSString
+            let hexLabel = hexString as NSString
+            let nameSize = nameLabel.size(withAttributes: nameAttributes)
+            let hexSize = hexLabel.size(withAttributes: hexAttributes)
 
-            let nameX = CGFloat(index) * swatchWidth + (swatchWidth - nameSize.width) / 2
-            let hexX = CGFloat(index) * swatchWidth + (swatchWidth - hexSize.width) / 2
+            let nameX = rect.origin.x + (swatchWidth - nameSize.width) / 2
+            let hexX = rect.origin.x + (swatchWidth - hexSize.width) / 2
 
-            (entry.name as NSString).draw(at: CGPoint(x: nameX, y: CGFloat(height - 40)), withAttributes: nameAttributes)
-            (hexString as NSString).draw(at: CGPoint(x: hexX, y: CGFloat(height - 20)), withAttributes: hexAttributes)
+            nameLabel.draw(at: CGPoint(x: nameX, y: CGFloat(height - 40)), withAttributes: nameAttributes)
+            hexLabel.draw(at: CGPoint(x: hexX, y: CGFloat(height - 20)), withAttributes: hexAttributes)
         }
 
         // Add title
@@ -380,9 +390,10 @@ public struct PaletteExporter {
             .strokeWidth: -2.0
         ]
 
-        let titleSize = (paletteName as NSString).size(withAttributes: titleAttributes)
+        let title = paletteName as NSString
+        let titleSize = title.size(withAttributes: titleAttributes)
         let titleX = (CGFloat(width) - titleSize.width) / 2
-        (paletteName as NSString).draw(at: CGPoint(x: titleX, y: 20), withAttributes: titleAttributes)
+        title.draw(at: CGPoint(x: titleX, y: 20), withAttributes: titleAttributes)
 
         #endif
         #if canImport(UIKit)
