@@ -53,7 +53,7 @@ public struct ContrastMeasurement: Sendable, Equatable {
     ///
     /// An empty array means the ratio meets no level, not that measurement failed.
     public var passingLevels: [WCAGContrastLevel] {
-        WCAGContrastLevel.allCases.filter { ratio >= $0.minimumRatio }
+        WCAGContrastLevel.passing(at: ratio)
     }
 
     init(ratio: Double, foregroundLuminance: Double, backgroundLuminance: Double) {
@@ -145,7 +145,7 @@ enum StrictWCAGContrast {
     /// - Returns: The luminance, or `nil` when the color does not resolve strictly.
     static func luminance(of color: Color) -> Double? {
         guard let resolved = ResolvedSRGBA.resolve(color), resolved.isInSRGBGamut else { return nil }
-        return SRGBColorConversion.wcagRelativeLuminance(components(of: resolved))
+        return SRGBColorConversion.wcagRelativeLuminance(resolved.rgb)
     }
 
     /// Measures a foreground against a background, or diagnoses both inputs.
@@ -157,30 +157,41 @@ enum StrictWCAGContrast {
     }
 
     static func measure(resolvedForeground: ResolvedSRGBA?, resolvedBackground: ResolvedSRGBA?) -> ColorContrastResult {
-        let foregroundIssues = issues(for: resolvedForeground, asBackground: false)
-        let backgroundIssues = issues(for: resolvedBackground, asBackground: true)
-
-        guard foregroundIssues.isEmpty,
-              backgroundIssues.isEmpty,
-              let resolvedForeground,
-              let resolvedBackground else {
-            return .unavailable(
-                ContrastIssues(foreground: foregroundIssues, background: backgroundIssues)
-            )
+        if let measurement = Background(resolvedBackground)?.measure(resolvedForeground) {
+            return .available(measurement)
         }
-
-        let foregroundLuminance = SRGBColorConversion.wcagRelativeLuminance(
-            composite(resolvedForeground, over: resolvedBackground)
-        )
-        let backgroundLuminance = SRGBColorConversion.wcagRelativeLuminance(components(of: resolvedBackground))
-        return .available(ContrastMeasurement(
-            ratio: SRGBColorConversion.contrastRatio(foregroundLuminance, backgroundLuminance),
-            foregroundLuminance: foregroundLuminance,
-            backgroundLuminance: backgroundLuminance
+        return .unavailable(ContrastIssues(
+            foreground: issues(for: resolvedForeground, asBackground: false),
+            background: issues(for: resolvedBackground, asBackground: true)
         ))
     }
 
-    /// The reasons one resolved input cannot participate, in the role it was supplied in.
+    struct Background {
+        let color: ResolvedSRGBA
+        let luminance: Double
+
+        init?(_ color: ResolvedSRGBA?) {
+            guard let color, color.isComparable else { return nil }
+            self.color = color
+            luminance = SRGBColorConversion.wcagRelativeLuminance(color.rgb)
+        }
+
+        func measure(_ foreground: ResolvedSRGBA?) -> ContrastMeasurement? {
+            guard let foreground, foreground.isInSRGBGamut else { return nil }
+            let value: Double
+            switch foreground.alpha {
+            case 0: value = luminance
+            case 1: value = SRGBColorConversion.wcagRelativeLuminance(foreground.rgb)
+            default: value = SRGBColorConversion.wcagRelativeLuminance(composite(foreground, over: color))
+            }
+            return ContrastMeasurement(
+                ratio: SRGBColorConversion.contrastRatio(value, luminance),
+                foregroundLuminance: value,
+                backgroundLuminance: luminance
+            )
+        }
+    }
+
     private static func issues(for resolved: ResolvedSRGBA?, asBackground: Bool) -> [ContrastInputIssue] {
         guard let resolved else { return [.unresolved] }
 
@@ -201,9 +212,5 @@ enum StrictWCAGContrast {
             green: Double(foreground.green * foreground.alpha + background.green * inverseAlpha),
             blue: Double(foreground.blue * foreground.alpha + background.blue * inverseAlpha)
         )
-    }
-
-    private static func components(of resolved: ResolvedSRGBA) -> (red: Double, green: Double, blue: Double) {
-        (red: Double(resolved.red), green: Double(resolved.green), blue: Double(resolved.blue))
     }
 }

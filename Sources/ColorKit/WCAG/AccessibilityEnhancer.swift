@@ -221,17 +221,14 @@ public class AccessibilityEnhancer {
     ///   - backgroundColor: The background color to check against
     /// - Returns: The selected enhanced color candidate.
     public func enhanceColor(_ color: Color, against backgroundColor: Color) -> Color {
-        // Check if the color already meets requirements
-        let contrastRatio = color.wcagContrastRatio(with: backgroundColor)
-        if contrastRatio >= configuration.targetLevel.minimumRatio {
-            return color
-        }
+        let background = LegacyContrastColor(backgroundColor)
+        if LegacyContrastColor(color).ratio(with: background) >= configuration.targetLevel.minimumRatio { return color }
+        return adjusted(color, against: background, using: configuration)
+    }
 
-        return EnhancementCandidateSearch(configuration: configuration).candidate(
-            for: color,
-            against: backgroundColor
-        ) { candidate in
-            candidate.wcagContrastRatio(with: backgroundColor) >= configuration.targetLevel.minimumRatio
+    private func adjusted(_ color: Color, against background: LegacyContrastColor, using config: Configuration) -> Color {
+        EnhancementCandidateSearch(configuration: config).candidate(for: color, against: background.color) {
+            LegacyContrastColor($0).ratio(with: background) >= config.targetLevel.minimumRatio
         }
     }
 
@@ -258,7 +255,8 @@ public class AccessibilityEnhancer {
         _ color: Color,
         against backgroundColor: Color
     ) -> ColorAccessibilityResult {
-        BudgetedEnhancement(configuration: configuration).result(for: color, against: backgroundColor)
+        let search = BudgetedEnhancement(color, against: backgroundColor, configuration: configuration)
+        return search.selection(using: configuration)?.result ?? search.initial
     }
 
     /// Suggests multiple color variants that target the configured contrast level.
@@ -302,26 +300,32 @@ public class AccessibilityEnhancer {
     ) -> [Color] {
         guard requestedCount > 0 else { return [] }
 
+        let background = LegacyContrastColor(backgroundColor)
+        let meetsTarget = LegacyContrastColor(color).ratio(with: background) >= configuration.targetLevel.minimumRatio
         var variants: [Color] = []
+        var accepted: [LegacyLAB] = []
         for config in variantConfigurations {
-            let variant = AccessibilityEnhancer(configuration: config).enhanceColor(color, against: backgroundColor)
-            if !variants.contains(where: { $0.isPerceptuallySimilar(to: variant, threshold: 5) }) {
-                variants.append(variant)
-                if variants.count == requestedCount { break }
+            let variant = meetsTarget ? color : adjusted(color, against: background, using: config)
+            if requestedCount == 1 { return [variant] }
+            if let lab = variant.labComponents() {
+                if accepted.contains(where: { legacyDistance($0, lab) < 5 }) { continue }
+                accepted.append(lab)
             }
+            variants.append(variant)
+            if variants.count == requestedCount { break }
         }
         return variants
     }
 
-    private var variantConfigurations: [Configuration] {
-        let strategies = AdjustmentStrategy.allCases.map { ($0, configuration.preferDarker) }
-            + [(configuration.strategy, !configuration.preferDarker)]
-        return strategies.map { strategy, darker in
-            Configuration(
+    private var variantConfigurations: some Sequence<Configuration> {
+        let strategies = AdjustmentStrategy.allCases
+        return (0...strategies.count).lazy.map { [configuration] index in
+            let last = index == strategies.count
+            return Configuration(
                 targetLevel: configuration.targetLevel,
-                strategy: strategy,
+                strategy: last ? configuration.strategy : strategies[index],
                 maxPerceptualDistance: configuration.maxPerceptualDistance,
-                preferDarker: darker
+                preferDarker: last ? !configuration.preferDarker : configuration.preferDarker
             )
         }
     }
@@ -345,17 +349,15 @@ public class AccessibilityEnhancer {
         count requestedCount: Int = 3
     ) -> [ColorAccessibilityResult] {
         guard requestedCount > 0 else { return [] }
+        let search = BudgetedEnhancement(color, against: backgroundColor, configuration: configuration)
         var variants: [ColorAccessibilityResult] = []
         var accepted: [LABColor] = []
         for config in variantConfigurations {
-            let result = BudgetedEnhancement(configuration: config).result(for: color, against: backgroundColor)
-            if result.status == .invalidConfiguration || result.status == .unavailable {
-                return [result]
-            }
-            guard let lab = Color.comparisonLAB(ResolvedSRGBA.resolve(result.color)),
-                  accepted.allSatisfy({ CIEDE2000.difference(between: $0, and: lab) >= 5 }) else { continue }
+            guard let selection = search.selection(using: config) else { return [search.initial] }
+            let lab = selection.lab
+            guard accepted.allSatisfy({ CIEDE2000.difference(between: $0, and: lab) >= 5 }) else { continue }
             accepted.append(lab)
-            variants.append(result)
+            variants.append(selection.result)
             if variants.count == requestedCount { break }
         }
         return variants
@@ -477,18 +479,17 @@ public extension Color {
     ///   - threshold: The exclusive CIE76 distance limit (default: 10), used without clamping or validation.
     /// - Returns: `true` only when both LAB conversions succeed and `distance < threshold`.
     func isPerceptuallySimilar(to color: Color, threshold: Double = 10) -> Bool {
-        guard let lab1 = self.labComponents(),
-              let lab2 = color.labComponents() else {
-            return false
-        }
-
-        // Calculate Delta E (CIE76 formula)
-        let deltaL = lab1.L - lab2.L
-        let deltaA = lab1.a - lab2.a
-        let deltaB = lab1.b - lab2.b
-
-        let deltaE = sqrt(deltaL * deltaL + deltaA * deltaA + deltaB * deltaB)
-
-        return Double(deltaE) < threshold
+        guard threshold > 0, let first = labComponents(), let second = color.labComponents() else { return false }
+        return legacyDistance(first, second) < threshold
     }
+}
+
+private typealias LegacyLAB = (L: CGFloat, a: CGFloat, b: CGFloat)
+
+// Preserve CIE76 and the exclusive threshold used by legacy similarity checks.
+private func legacyDistance(_ first: LegacyLAB, _ second: LegacyLAB) -> Double {
+    let lightness = first.L - second.L
+    let a = first.a - second.a
+    let b = first.b - second.b
+    return Double(sqrt(lightness * lightness + a * a + b * b))
 }

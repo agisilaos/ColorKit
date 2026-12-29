@@ -127,30 +127,7 @@ public extension Color {
     /// - Returns: The contrast ratio between the two colors, or the sentinel `1` when
     ///   either color is translucent.
     func wcagContrastRatio(with color: Color) -> Double {
-        let first = self.rgbaComponents()
-        let second = color.rgbaComponents()
-
-        // Decline rather than measure. Treating a translucent color as opaque reported a
-        // faint overlay as fully saturated: black at ten percent opacity on white
-        // measured 21:1, and passed AAA, against its true composited 1.25:1. This method
-        // has no background to composite over and no way to return absence, so it
-        // reports the sentinel instead.
-        guard first.alpha >= 1, second.alpha >= 1 else { return 1 }
-
-        // Caller-populated cache entries cannot override the opacity requirement.
-        if let cachedRatio = ColorCache.shared.getCachedContrastRatio(for: self, with: color) {
-            return cachedRatio
-        }
-
-        let ratio = SRGBColorConversion.wcagContrastRatio(
-            between: (red: first.red, green: first.green, blue: first.blue),
-            and: (red: second.red, green: second.green, blue: second.blue)
-        )
-
-        // Cache the result
-        ColorCache.shared.cacheContrastRatio(for: self, with: color, ratio: ratio)
-
-        return ratio
+        LegacyContrastColor(self).ratio(with: color)
     }
 
     /// Checks WCAG compliance between this color and another color.
@@ -244,5 +221,36 @@ public extension Color {
             // Suggest a dark color
             return .black
         }
+    }
+}
+
+// Legacy contrast resolves the current appearance and honors caller-supplied cache entries.
+// Keep this snapshot local to one synchronous operation.
+struct LegacyContrastColor {
+    let color: Color
+    let resolved: AppearanceResolvedSRGBA.Components?
+    var rgba: AppearanceResolvedSRGBA.Components { resolved ?? (0, 0, 0, 0) }
+    private let key: ColorCache.ColorKey?
+
+    init(_ color: Color) {
+        self.color = color
+        resolved = AppearanceResolvedSRGBA.resolve(color)
+        key = ColorCache.ColorKey(color)
+    }
+
+    func ratio(with other: Color) -> Double {
+        ratio(with: LegacyContrastColor(other))
+    }
+
+    func ratio(with other: Self) -> Double {
+        guard rgba.alpha >= 1, other.rgba.alpha >= 1 else { return 1 }
+        func compute() -> Double {
+            SRGBColorConversion.wcagContrastRatio(
+                between: (rgba.red, rgba.green, rgba.blue),
+                and: (other.rgba.red, other.rgba.green, other.rgba.blue)
+            )
+        }
+        guard let key, let second = other.key else { return compute() }
+        return ColorCache.shared.contrastRatio(between: key, and: second, compute: compute)
     }
 }

@@ -117,3 +117,9 @@ public enum WCAGContrastLevel: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+extension WCAGContrastLevel {
+    static func passing(at ratio: Double) -> [Self] {
+        allCases.filter { ratio >= $0.minimumRatio }
+    }
+}

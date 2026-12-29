@@ -193,9 +193,9 @@ public extension Color {
     func accessibleContrastingColorResult(
         for level: WCAGContrastLevel = .AA
     ) -> ColorAccessibilityResult {
-        let background = ResolvedSRGBA.resolve(self)
-        let black = Color.black.accessibilityResult(resolvedBackground: background, targetLevel: level)
-        let white = Color.white.accessibilityResult(resolvedBackground: background, targetLevel: level)
+        let background = StrictWCAGContrast.Background(ResolvedSRGBA.resolve(self))
+        let black = Color.black.accessibilityResult(background: background, targetLevel: level)
+        let white = Color.white.accessibilityResult(background: background, targetLevel: level)
 
         guard let blackRatio = black.contrastRatio,
               let whiteRatio = white.contrastRatio else {

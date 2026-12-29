@@ -121,62 +121,26 @@ public struct WCAGColorSuggestions {
     ///   Check the returned color with `accessibilityResult(against:targetLevel:)`.
     public func generateSuggestions(preserveHue: Bool = true) -> [Color] {
         // Return original if already compliant
-        if isColorCompliant(targetColor) {
-            return [targetColor]
+        let base = LegacyContrastColor(baseColor)
+        func passes(_ color: Color) -> Bool {
+            base.ratio(with: color) >= targetLevel.minimumRatio
         }
-
-        // Get target color components
-        guard let hsl = targetColor.hslComponents() else {
-            return [targetColor]
+        guard !passes(targetColor), let hsl = targetColor.hslComponents() else { return [targetColor] }
+        let darker = baseColor.needsDarkerForeground
+        if preserveHue, let match = lightnessMatch(from: hsl, needsDarkening: darker, passes: passes) {
+            return [match]
         }
-
-        var suggestions: [Color] = []
-        let needsDarkening = shouldDarkenColor()
-
-        // Try adjusting lightness first if preserving hue
-        if preserveHue {
-            suggestions = generateLightnessAdjustedSuggestions(
-                from: hsl,
-                needsDarkening: needsDarkening
-            )
-        }
-
-        // If no suggestions found, try adjusting saturation
-        if suggestions.isEmpty {
-            suggestions = generateSaturationAdjustedSuggestions(
-                from: hsl,
-                needsDarkening: needsDarkening
-            )
-        }
-
-        // Fallback to black or white if needed
-        if suggestions.isEmpty {
-            suggestions.append(needsDarkening ? .black : .white)
-        }
-
-        return suggestions
+        let endpoint = Color(
+            hue: hsl.hue,
+            saturation: hsl.saturation * Self.initialSaturationFactor,
+            lightness: darker ? 0 : 1
+        )
+        return [passes(endpoint) ? endpoint : (darker ? .black : .white)]
     }
 
-    // MARK: - Private Helper Methods
-
-    /// Checks if a color meets the target WCAG compliance level.
-    private func isColorCompliant(_ color: Color) -> Bool {
-        baseColor.wcagContrastRatio(with: color) >= targetLevel.minimumRatio
-    }
-
-    /// Determines if the color needs to be darkened based on the base color's luminance.
-    private func shouldDarkenColor() -> Bool {
-        baseColor.wcagRelativeLuminance() > 0.5
-    }
-
-    /// Generates suggestions by adjusting the lightness while preserving hue and saturation.
-    ///
-    /// This method attempts to find a compliant color by incrementally adjusting
-    /// the lightness value in the HSL color space.
-    private func generateLightnessAdjustedSuggestions(
-        from hsl: (hue: CGFloat, saturation: CGFloat, lightness: CGFloat),
-        needsDarkening: Bool
-    ) -> [Color] {
+    private func lightnessMatch(
+        from hsl: ColorCache.HSL, needsDarkening: Bool, passes: (Color) -> Bool
+    ) -> Color? {
         for i in 1...Self.defaultLightnessSteps {
             let progress = Double(i) / Double(Self.defaultLightnessSteps)
             let adjustedLightness = needsDarkening
@@ -189,30 +153,8 @@ public struct WCAGColorSuggestions {
                 lightness: CGFloat(adjustedLightness)
             )
 
-            if isColorCompliant(adjustedColor) {
-                return [adjustedColor]
-            }
+            if passes(adjustedColor) { return adjustedColor }
         }
-        return []
-    }
-
-    /// Generates a suggestion by adjusting both saturation and lightness.
-    ///
-    /// This method is used when lightness adjustments alone cannot achieve
-    /// the required contrast ratio. It checks the directional lightness endpoint
-    /// using the initial saturation adjustment.
-    private func generateSaturationAdjustedSuggestions(
-        from hsl: (hue: CGFloat, saturation: CGFloat, lightness: CGFloat),
-        needsDarkening: Bool
-    ) -> [Color] {
-        let adjustedSaturation = hsl.saturation * Self.initialSaturationFactor
-        let adjustedLightness = needsDarkening ? 0.0 : 1.0
-        let adjustedColor = Color(
-            hue: hsl.hue,
-            saturation: adjustedSaturation,
-            lightness: CGFloat(adjustedLightness)
-        )
-
-        return isColorCompliant(adjustedColor) ? [adjustedColor] : []
+        return nil
     }
 }

@@ -30,28 +30,23 @@ public extension Color {
 
     /// Shares comparison validation and calculations with request-local resolved inputs.
     internal static func comparisonResult(first: ResolvedSRGBA?, second: ResolvedSRGBA?) -> ColorComparisonResult {
-        let issues = ColorComparisonIssues(
-            firstColor: Self.comparisonIssues(for: first),
-            secondColor: Self.comparisonIssues(for: second)
-        )
-
-        guard issues.firstColor.isEmpty,
-              issues.secondColor.isEmpty,
-              let first,
-              let second else { return .unavailable(issues) }
+        guard let first, first.isComparable, let second, second.isComparable else {
+            return .unavailable(ColorComparisonIssues(
+                firstColor: Self.comparisonIssues(for: first),
+                secondColor: Self.comparisonIssues(for: second)
+            ))
+        }
         return .available(ColorComparisonCalculator.difference(first: first, second: second))
     }
 
     /// Measures only distance, with the same eligibility as a full comparison.
     internal static func perceptualDistance(first: ResolvedSRGBA?, second: ResolvedSRGBA?) -> Double? {
-        guard comparisonIssues(for: first).isEmpty,
-              comparisonIssues(for: second).isEmpty,
-              let first, let second else { return nil }
+        guard let first, first.isComparable, let second, second.isComparable else { return nil }
         return ColorComparisonCalculator.perceptualDistance(first: first, second: second)
     }
 
     internal static func comparisonLAB(_ resolved: ResolvedSRGBA?) -> LABColor? {
-        guard let resolved, comparisonIssues(for: resolved).isEmpty else { return nil }
+        guard let resolved, resolved.isComparable else { return nil }
         return ColorComparisonCalculator.lab(resolved)
     }
 
@@ -87,14 +82,16 @@ public extension Color {
     }
 
     private func legacyComparison(with other: Color) -> ColorDifference {
-        let firstRGB = rgbaComponents()
-        let secondRGB = other.rgbaComponents()
+        let first = LegacyContrastColor(self)
+        let second = LegacyContrastColor(other)
+        let firstRGB = first.rgba
+        let secondRGB = second.rgba
         let rgbDifference = ColorComparisonCalculator.rgbDifference(
             (firstRGB.red, firstRGB.green, firstRGB.blue), (secondRGB.red, secondRGB.green, secondRGB.blue)
         )
 
-        let firstHSL = hslComponents() ?? (hue: 0, saturation: 0, lightness: 0)
-        let secondHSL = other.hslComponents() ?? (hue: 0, saturation: 0, lightness: 0)
+        let firstHSL = hslComponents(resolving: first.resolved) ?? (hue: 0, saturation: 0, lightness: 0)
+        let secondHSL = other.hslComponents(resolving: second.resolved) ?? (hue: 0, saturation: 0, lightness: 0)
         let hslDifference = ColorComparisonCalculator.hslDifference(
             (Double(firstHSL.hue), Double(firstHSL.saturation), Double(firstHSL.lightness)),
             (Double(secondHSL.hue), Double(secondHSL.saturation), Double(secondHSL.lightness))
@@ -107,15 +104,15 @@ public extension Color {
             pow(rgbDifference.blue * 255, 2)
         ) / sqrt(3)
 
-        let compliance = wcagCompliance(with: other)
+        let ratio = first.ratio(with: second)
 
         return ColorDifference(
             rgbDifference: rgbDifference,
             hslDifference: hslDifference,
             perceptualDifference: legacyRGBDistance,
             perceptualDifferenceMetric: .legacyRGBDistance,
-            contrastRatio: compliance.contrastRatio,
-            wcagComplianceLevels: compliance.passes
+            contrastRatio: ratio,
+            wcagComplianceLevels: WCAGContrastLevel.passing(at: ratio)
         )
     }
 }
@@ -143,24 +140,23 @@ private enum ColorComparisonCalculator {
     }
 
     static func difference(first: ResolvedSRGBA, second: ResolvedSRGBA) -> ColorDifference {
-        let firstRGB = rgb(first)
-        let secondRGB = rgb(second)
+        let firstRGB = first.rgb
+        let secondRGB = second.rgb
         let firstHSL = SRGBColorConversion.hsl(from: firstRGB)
         let secondHSL = SRGBColorConversion.hsl(from: secondRGB)
-        let contrastRatio = SRGBColorConversion.wcagContrastRatio(
-            between: firstRGB,
-            and: secondRGB
+        let firstLinear = SRGBColorConversion.linearRGB(firstRGB)
+        let secondLinear = SRGBColorConversion.linearRGB(secondRGB)
+        let contrastRatio = SRGBColorConversion.contrastRatio(
+            SRGBColorConversion.luminance(linear: firstLinear),
+            SRGBColorConversion.luminance(linear: secondLinear)
         )
-
         return ColorDifference(
             rgbDifference: rgbDifference(firstRGB, secondRGB),
             hslDifference: hslDifference(firstHSL, secondHSL),
-            perceptualDifference: perceptualDistance(first: first, second: second),
+            perceptualDifference: CIEDE2000.difference(between: lab(linear: firstLinear), and: lab(linear: secondLinear)),
             perceptualDifferenceMetric: .ciede2000,
             contrastRatio: contrastRatio,
-            wcagComplianceLevels: WCAGContrastLevel.allCases.filter {
-                contrastRatio >= $0.minimumRatio
-            }
+            wcagComplianceLevels: WCAGContrastLevel.passing(at: contrastRatio)
         )
     }
 
@@ -170,15 +166,17 @@ private enum ColorComparisonCalculator {
         return CIEDE2000.difference(between: firstLAB, and: secondLAB)
     }
 
-    private static func rgb(
-        _ resolved: ResolvedSRGBA
-    ) -> (red: Double, green: Double, blue: Double) {
-        (Double(resolved.red), Double(resolved.green), Double(resolved.blue))
+    static func lab(_ snapshot: ResolvedSRGBA) -> LABColor {
+        lab(linear: SRGBColorConversion.linearRGB(snapshot.rgb))
     }
 
-    static func lab(_ snapshot: ResolvedSRGBA) -> LABColor {
-        let rgb = rgb(snapshot)
-        let components = SRGBColorConversion.lab(from: SRGBColorConversion.xyz(from: rgb))
+    private static func lab(linear: SRGBColorConversion.RGB) -> LABColor {
+        let xyz = ResolvedSRGBA.xyzFromLinearRGB(linear.red, linear.green, linear.blue)
+        let components = SRGBColorConversion.lab(from: xyz)
         return LABColor(lightness: components.l, a: components.a, b: components.b)
     }
+}
+
+extension ResolvedSRGBA {
+    var isComparable: Bool { alpha == 1 && isInSRGBGamut }
 }

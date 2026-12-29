@@ -269,10 +269,10 @@ public struct AccessiblePaletteGenerator {
         using random: inout R
     ) -> [ColorAccessibilityResult] {
         let palette = generatePalette(from: seedColor, using: &random)
-        let background = ResolvedSRGBA.resolve(backgroundColor)
+        let background = StrictWCAGContrast.Background(ResolvedSRGBA.resolve(backgroundColor))
         return palette.map {
             $0.accessibilityResult(
-                resolvedBackground: background,
+                background: background,
                 targetLevel: configuration.targetLevel
             )
         }

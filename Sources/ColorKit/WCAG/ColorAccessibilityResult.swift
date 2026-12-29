@@ -56,7 +56,7 @@ public struct ColorAccessibilityResult: Sendable {
         if let maximumPerceptualDistance {
             guard AccessibilityEnhancer.Configuration.isValidDistanceBudget(maximumPerceptualDistance)
             else { return .invalidConfiguration }
-            guard isWithinPerceptualDistanceBudget == true else { return .unavailable }
+            guard let perceptualDistance, perceptualDistance <= maximumPerceptualDistance else { return .unavailable }
         }
         guard let contrastRatio else { return .unavailable }
         return contrastRatio >= minimumContrastRatio ? .meetsTarget : .bestEffort
@@ -93,19 +93,19 @@ public extension Color {
         against backgroundColor: Color,
         targetLevel: WCAGContrastLevel = .AA
     ) -> ColorAccessibilityResult {
-        accessibilityResult(resolvedBackground: ResolvedSRGBA.resolve(backgroundColor), targetLevel: targetLevel)
+        accessibilityResult(
+            background: StrictWCAGContrast.Background(ResolvedSRGBA.resolve(backgroundColor)),
+            targetLevel: targetLevel
+        )
     }
 
     internal func accessibilityResult(
-        resolvedBackground: ResolvedSRGBA?, targetLevel: WCAGContrastLevel
+        background: StrictWCAGContrast.Background?, targetLevel: WCAGContrastLevel
     ) -> ColorAccessibilityResult {
         ColorAccessibilityResult(
             color: self,
             targetLevel: targetLevel,
-            contrastRatio: StrictWCAGContrast.measure(
-                resolvedForeground: ResolvedSRGBA.resolve(self),
-                resolvedBackground: resolvedBackground
-            ).ratio
+            contrastRatio: background?.measure(ResolvedSRGBA.resolve(self))?.ratio
         )
     }
 }

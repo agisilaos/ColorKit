@@ -94,20 +94,32 @@ public struct ColorDifference: Sendable {
 
     /// A human-readable description of the color difference.
     public var description: String {
-        """
-        RGB Difference:
-        - Red: \(String(format: "%.2f", rgbDifference.red))
-        - Green: \(String(format: "%.2f", rgbDifference.green))
-        - Blue: \(String(format: "%.2f", rgbDifference.blue))
+        String(
+            format: """
+            RGB Difference:
+            - Red: %.2f
+            - Green: %.2f
+            - Blue: %.2f
 
-        HSL Difference:
-        - Hue: \(String(format: "%.2f", hslDifference.hue))°
-        - Saturation: \(String(format: "%.2f", hslDifference.saturation))%
-        - Lightness: \(String(format: "%.2f", hslDifference.lightness))%
+            HSL Difference:
+            - Hue: %.2f°
+            - Saturation: %.2f%%
+            - Lightness: %.2f%%
 
-        \(perceptualDifferenceMetric.displayLabel): \(String(format: "%.2f", perceptualDifference))
-        Contrast Ratio: \(String(format: "%.2f", contrastRatio)):1
-        WCAG Compliance: \(wcagComplianceLevels.map { $0.rawValue }.joined(separator: ", "))
-        """
+            %@: %.2f
+            Contrast Ratio: %.2f:1
+            WCAG Compliance: %@
+            """,
+            rgbDifference.red,
+            rgbDifference.green,
+            rgbDifference.blue,
+            hslDifference.hue,
+            hslDifference.saturation,
+            hslDifference.lightness,
+            perceptualDifferenceMetric.displayLabel,
+            perceptualDifference,
+            contrastRatio,
+            wcagComplianceLevels.map { $0.rawValue }.joined(separator: ", ")
+        )
     }
 }

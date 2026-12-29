@@ -29,10 +29,11 @@ struct EnhancementCandidateSearch {
 
     private func enhancePreservingHue(
         _ color: Color,
+        components: ColorCache.HSL? = nil,
         against backgroundColor: Color,
         accepting isAccepted: (Color) -> Bool
     ) -> Color {
-        guard let hsl = color.hslComponents() else { return color }
+        guard let hsl = components ?? color.hslComponents() else { return color }
 
         // Start with the original color's HSL values
         let hue = hsl.hue
@@ -40,8 +41,7 @@ struct EnhancementCandidateSearch {
         var lightness = hsl.lightness
 
         // Determine if we need to make the color lighter or darker
-        let bgLuminance = backgroundColor.wcagRelativeLuminance()
-        let needDarker = bgLuminance > 0.5
+        let needDarker = backgroundColor.needsDarkerForeground
 
         // If we prefer the opposite of what's needed, adjust saturation more
         let adjustLightness = needDarker == configuration.preferDarker
@@ -65,6 +65,8 @@ struct EnhancementCandidateSearch {
             if isAccepted(currentColor) {
                 return currentColor
             }
+            // Later hue and saturation changes cannot change this endpoint.
+            if lightness == (needDarker ? 0 : 1) { break }
 
             // If we've adjusted saturation a lot and still not meeting requirements, adjust lightness too
             if saturation > 0.9 && !adjustLightness {
@@ -89,8 +91,7 @@ struct EnhancementCandidateSearch {
         var lightness = hsl.lightness
 
         // Determine if we need to make the color lighter or darker
-        let bgLuminance = backgroundColor.wcagRelativeLuminance()
-        let needDarker = bgLuminance > 0.5
+        let needDarker = backgroundColor.needsDarkerForeground
 
         // Adjust hue and lightness in small steps
         let maxSteps = 20
@@ -109,6 +110,8 @@ struct EnhancementCandidateSearch {
             if isAccepted(currentColor) {
                 return currentColor
             }
+            // Later hue and saturation changes cannot change this endpoint.
+            if lightness == (needDarker ? 0 : 1) { break }
         }
 
         // If we couldn't find a suitable color, fall back to black or white
@@ -148,7 +151,7 @@ struct EnhancementCandidateSearch {
 
         // If we couldn't find a suitable color with preserved lightness,
         // we need to adjust lightness as a last resort
-        return enhancePreservingHue(color, against: backgroundColor, accepting: isAccepted)
+        return enhancePreservingHue(color, components: hsl, against: backgroundColor, accepting: isAccepted)
     }
 
     private func enhanceWithMinimumChange(
@@ -164,25 +167,16 @@ struct EnhancementCandidateSearch {
         let originalB = lab.b
 
         // Determine if we need to make the color lighter or darker
-        let bgLuminance = backgroundColor.wcagRelativeLuminance()
-        let needDarker = bgLuminance > 0.5
+        let needDarker = backgroundColor.needsDarkerForeground
 
         // Adjust LAB values in small steps
-        let maxSteps = 30
-        for step in 0..<maxSteps {
-            // Preserve the historical schedule: the old >20 branch was unreachable.
-            let stepSize = step > 10 ? 4.0 : 2.0
-
-            // Adjust L (lightness) based on whether we need darker or lighter
+        for offset in Self.offsets {
             let newL = needDarker
-                ? max(0, originalL - CGFloat(step) * CGFloat(stepSize))
-                : min(100, originalL + CGFloat(step) * CGFloat(stepSize))
+                ? max(0, originalL - offset.lightness)
+                : min(100, originalL + offset.lightness)
+            let newA = originalA + offset.a
+            let newB = originalB + offset.b
 
-            // Make small adjustments to a and b to maintain perceptual similarity
-            let newA = originalA + CGFloat(sin(Double(step) * 0.2) * 2)
-            let newB = originalB + CGFloat(cos(Double(step) * 0.2) * 2)
-
-            // Create the adjusted color
             let currentColor = Color(L: newL, a: newA, b: newB)
 
             // Check if it meets the contrast requirements
@@ -195,4 +189,15 @@ struct EnhancementCandidateSearch {
         // fall back to a more aggressive strategy
         return enhancePreservingHue(color, against: backgroundColor, accepting: isAccepted)
     }
+
+    private static let offsets: [(lightness: CGFloat, a: CGFloat, b: CGFloat)] = (0..<30).map { step in
+        let angle = Double(step) * 0.2
+        let shift = CGFloat(step) * (step > 10 ? 4 : 2)
+        return (shift, CGFloat(sin(angle) * 2), CGFloat(cos(angle) * 2))
+    }
+}
+
+extension Color {
+    // Preserve the historical direction heuristic, including injected luminance values.
+    var needsDarkerForeground: Bool { wcagRelativeLuminance() > 0.5 }
 }
