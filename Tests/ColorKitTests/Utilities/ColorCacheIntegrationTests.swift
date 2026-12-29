@@ -135,6 +135,105 @@ final class ColorCacheIntegrationTests: XCTestCase {
         }
     }
 
+    func testPaletteSearchHonorsInjectedContrastAndCachesRejectedProposals() throws {
+        let seed = Color(.sRGB, red: 0.2, green: 0.4, blue: 0.7)
+        let hsl = try XCTUnwrap(seed.hslComponents())
+        var replay = PaletteTestRandomNumberGenerator(state: 42)
+        let shift = Double.random(in: 0.2...0.8, using: &replay)
+        let hue = (hsl.hue + shift).truncatingRemainder(dividingBy: 1)
+        let saturation = min(1, hsl.saturation + 0.1)
+        let proposal = Color(hue: hue, saturation: saturation, lightness: hsl.lightness + 0.4)
+        let fallback = Color(hue: hue, saturation: saturation, lightness: 0.9)
+        let generator = AccessiblePaletteGenerator(configuration: .init(
+            targetLevel: .AAA, paletteSize: 2, includeBlackAndWhite: false
+        ))
+
+        let cache = ColorCache.shared
+        var random = PaletteTestRandomNumberGenerator(state: 42)
+        XCTAssertEqual(generator.generatePalette(from: seed, using: &random), [seed, fallback])
+        XCTAssertEqual(random, replay)
+        let stored = try XCTUnwrap(cache.getCachedContrastRatio(for: proposal, with: seed))
+        cache.clearCache()
+        XCTAssertEqual(stored.bitPattern, seed.wcagContrastRatio(with: proposal).bitPattern)
+
+        cache.cacheContrastRatio(for: proposal, with: seed, ratio: 7)
+        random = PaletteTestRandomNumberGenerator(state: 42)
+        let entries = generator.generateAssessedPalette(from: seed, against: seed, using: &random)
+        XCTAssertEqual(entries.map(\.color), [seed, proposal])
+        XCTAssertEqual(random, replay)
+        XCTAssertEqual(entries.last?.status, .bestEffort)
+        XCTAssertEqual(cache.getCachedContrastRatio(for: seed, with: proposal), 7)
+    }
+
+    func testPaletteSearchIgnoresInjectedRatioForTranslucentSeed() throws {
+        let seed = Color(.sRGB, red: 0.2, green: 0.4, blue: 0.7, opacity: 0.5)
+        let hsl = try XCTUnwrap(seed.hslComponents())
+        var random = PaletteTestRandomNumberGenerator(state: 42)
+        var replay = random
+        let shift = Double.random(in: 0.2...0.8, using: &replay)
+        let hue = (hsl.hue + shift).truncatingRemainder(dividingBy: 1)
+        let saturation = min(1, hsl.saturation + 0.1)
+        let proposal = Color(hue: hue, saturation: saturation, lightness: hsl.lightness + 0.4)
+        ColorCache.shared.cacheContrastRatio(for: seed, with: proposal, ratio: 21)
+        let generator = AccessiblePaletteGenerator(configuration: .init(paletteSize: 2, includeBlackAndWhite: false))
+        let fallback = Color(hue: hue, saturation: saturation, lightness: 0.9)
+        XCTAssertEqual(generator.generatePalette(from: seed, using: &random), [seed, fallback])
+        XCTAssertEqual(random, replay)
+        XCTAssertEqual(ColorCache.shared.getCachedContrastRatio(for: seed, with: proposal), 21)
+    }
+
+    func testPaletteTrialCacheMatchesIndependentPlatformConversions() throws {
+        let seeds = [
+            Color(.sRGB, red: 0.2, green: 0.4, blue: 0.7),
+            Color(.sRGB, red: 0.9, green: 0.8, blue: 0.4),
+            Color(white: 0.65),
+            Color(.displayP3, red: 1, green: 0.2, blue: 0.15)
+        ]
+        for seed in seeds {
+            ColorCache.shared.clearCache()
+            try verifyTrialCache(for: seed)
+        }
+    }
+
+    private func verifyTrialCache(for seed: Color) throws {
+        let hsl = try XCTUnwrap(seed.hslComponents())
+        let generator = AccessiblePaletteGenerator(configuration: .init(
+            paletteSize: .max, includeBlackAndWhite: false
+        ))
+        var random = PaletteTestRandomNumberGenerator(state: 2_026)
+        var replay = random
+        let colors = generator.generatePalette(from: seed, using: &random)
+        let cache = ColorCache.shared
+        let lightness = hsl.lightness < 0.5 ? hsl.lightness + 0.4 : hsl.lightness - 0.4
+        var samples: [(Color, Double)] = []
+        for _ in 0..<100 {
+            let shift = Double.random(in: 0.2...0.8, using: &replay)
+            let proposal = Color(
+                hue: (hsl.hue + shift).truncatingRemainder(dividingBy: 1),
+                saturation: min(1, hsl.saturation + 0.1),
+                lightness: max(0.1, min(0.9, lightness))
+            )
+            // NSCache may evict entries. Check every retained value, even for
+            // rejected trials that never appeared in the returned palette.
+            if let ratio = cache.getCachedContrastRatio(for: seed, with: proposal) {
+                samples.append((proposal, ratio))
+            }
+        }
+        XCTAssertEqual(random, replay)
+        XCTAssertFalse(samples.isEmpty)
+        let cachedHSL = colors.map { $0.hslComponents() }
+        cache.clearCache()
+        for (proposal, ratio) in samples {
+            XCTAssertEqual(ratio.bitPattern, seed.wcagContrastRatio(with: proposal).bitPattern)
+        }
+        for (color, cached) in zip(colors, cachedHSL) {
+            let actual = try XCTUnwrap(color.hslComponents())
+            XCTAssertEqual(cached?.hue, actual.hue)
+            XCTAssertEqual(cached?.saturation, actual.saturation)
+            XCTAssertEqual(cached?.lightness, actual.lightness)
+        }
+    }
+
     func testPaletteReplayIsIndependentOfOrdinaryCacheState() throws {
         let seed = Color(.sRGB, red: 0.2, green: 0.4, blue: 0.7)
         let white = Color(.sRGB, red: 1, green: 1, blue: 1)

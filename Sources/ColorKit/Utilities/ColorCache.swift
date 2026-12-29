@@ -39,13 +39,13 @@ public final class ColorCache: @unchecked Sendable {
     }
 
     private let labCache = NSCache<NSString, Components<(L: CGFloat, a: CGFloat, b: CGFloat)>>()
-    private let hslCache = NSCache<NSString, Components<(hue: CGFloat, saturation: CGFloat, lightness: CGFloat)>>()
+    private let hslCache = NSCache<ColorKey, Components<HSL>>()
 
     /// Cache for WCAG luminance values
     private let luminanceCache = NSCache<NSString, NSNumber>()
 
     /// Cache for WCAG contrast ratios
-    private let contrastRatioCache = NSCache<NSString, NSNumber>()
+    private let contrastRatioCache = NSCache<ContrastKey, NSNumber>()
 
     #if canImport(AppKit)
     private typealias PlatformColor = NSColor
@@ -84,14 +84,32 @@ public final class ColorCache: @unchecked Sendable {
 
     /// Gets cached HSL components for a color, or nil if not cached
     func getCachedHSLComponents(for color: Color) -> (hue: CGFloat, saturation: CGFloat, lightness: CGFloat)? {
-        guard let key = cacheKey(for: color) else { return nil }
+        guard let key = ColorKey(color) else { return nil }
         return hslCache.object(forKey: key)?.value
     }
 
     /// Caches HSL components for a color
     func cacheHSLComponents(for color: Color, hue: CGFloat, saturation: CGFloat, lightness: CGFloat) {
-        guard let key = cacheKey(for: color) else { return }
+        guard let key = ColorKey(color) else { return }
         hslCache.setObject(Components((hue, saturation, lightness)), forKey: key)
+    }
+
+    typealias HSL = (hue: CGFloat, saturation: CGFloat, lightness: CGFloat)
+
+    func hsl(for key: ColorKey?, compute: () -> HSL?) -> HSL? {
+        guard let key else { return compute() }
+        if let cached = hslCache.object(forKey: key) { return cached.value }
+        guard let value = compute() else { return nil }
+        hslCache.setObject(Components(value), forKey: key)
+        return value
+    }
+
+    func contrastRatio(between first: ColorKey, and second: ColorKey, compute: () -> Double) -> Double {
+        let key = ContrastKey(first, second)
+        if let cached = contrastRatioCache.object(forKey: key) { return cached.doubleValue }
+        let value = compute()
+        contrastRatioCache.setObject(NSNumber(value: value), forKey: key)
+        return value
     }
 
     // MARK: - WCAG Caching
@@ -258,26 +276,70 @@ public final class ColorCache: @unchecked Sendable {
         return spaces
     }()
 
-    private func cacheKey(for color: Color) -> NSString? {
-        guard let cgColor = color.cgColor,
+    private static func identity(of cgColor: CGColor?) -> (space: CGColorSpace, components: [CGFloat])? {
+        guard let cgColor,
               let space = cgColor.colorSpace,
               let name = space.name,
-              let supportedSpace = Self.supportedSpaces[name as String],
+              let supportedSpace = supportedSpaces[name as String],
               CFEqual(space, supportedSpace),
               let components = cgColor.components,
               components.count == supportedSpace.numberOfComponents + 1,
               components.allSatisfy({ $0.isFinite }) else { return nil }
+        return (supportedSpace, components)
+    }
 
+    private func cacheKey(for color: Color) -> NSString? {
+        guard let (space, components) = Self.identity(of: color.cgColor), let name = space.name else { return nil }
         let componentBits = components.map { String(Double($0).bitPattern, radix: 16) }
         return "\(name):\(componentBits.joined(separator: ","))" as NSString
     }
 
-    private func contrastCacheKey(for color1: Color, with color2: Color) -> NSString? {
-        guard let key1 = cacheKey(for: color1),
-              let key2 = cacheKey(for: color2) else { return nil }
-        let first = key1 as String
-        let second = key2 as String
-        return (first < second ? "\(first)|\(second)" : "\(second)|\(first)") as NSString
+    // HSL and contrast share one exact identity per trial color. Use the canonical
+    // supported space and raw channel bits, including alpha and signed zero.
+    final class ColorKey: NSObject {
+        private let space: ObjectIdentifier
+        private let bits: SIMD4<UInt64>
+
+        init?(_ color: Color) {
+            guard let (canonical, channels) = ColorCache.identity(of: color.cgColor),
+                  channels.count <= SIMD4<UInt64>.scalarCount else { return nil }
+            space = ObjectIdentifier(canonical)
+            var values = SIMD4<UInt64>()
+            for index in channels.indices {
+                values[index] = Double(channels[index]).bitPattern
+            }
+            bits = values
+        }
+
+        override var hash: Int { bits.hashValue }
+
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let other = object as? ColorKey else { return false }
+            return space == other.space && bits == other.bits
+        }
+    }
+
+    private final class ContrastKey: NSObject {
+        let first: ColorKey
+        let second: ColorKey
+
+        init(_ first: ColorKey, _ second: ColorKey) {
+            self.first = first
+            self.second = second
+        }
+
+        override var hash: Int { first.hash ^ second.hash }
+
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let other = object as? ContrastKey else { return false }
+            return (first == other.first && second == other.second)
+                || (first == other.second && second == other.first)
+        }
+    }
+
+    private func contrastCacheKey(for color1: Color, with color2: Color) -> ContrastKey? {
+        guard let first = ColorKey(color1), let second = ColorKey(color2) else { return nil }
+        return ContrastKey(first, second)
     }
 
     private func blendCacheKey(for color1: Color, with color2: Color, blendMode: String) -> NSString? {

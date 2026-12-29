@@ -218,40 +218,8 @@ public struct AccessiblePaletteGenerator {
         from seedColor: Color,
         using random: inout R
     ) -> [Color] {
-        var palette: [Color] = []
-
-        // Add seed color to the palette
-        palette.append(seedColor)
-
-        // Add black and white if configured
-        if configuration.includeBlackAndWhite {
-            palette.append(.black)
-            palette.append(.white)
-        }
-
-        guard palette.count < configuration.paletteSize else { return palette }
-        var accepted = palette.compactMap { $0.hslComponents() }
-        func appendIfDistinct(_ candidate: Color) {
-            if let components = candidate.hslComponents() {
-                guard !accepted.contains(where: { areColorsSimilar($0, components) }) else { return }
-                accepted.append(components)
-            }
-            palette.append(candidate)
-        }
-
-        // Only a viable seed consumes random draws. Keep one draw per attempt.
-        if let hsl = seedColor.hslComponents() {
-            for _ in 0..<100 {
-                appendIfDistinct(generateContrastingColor(for: seedColor, hsl: hsl, using: &random))
-                if palette.count == configuration.paletteSize { return palette }
-            }
-        }
-
-        for color in [Color.red, .green, .blue, .orange, .purple, .yellow, .pink] {
-            appendIfDistinct(color)
-            if palette.count == configuration.paletteSize { break }
-        }
-        return palette
+        var search = PaletteSearch(seed: seedColor, configuration: configuration)
+        return search.generate(using: &random)
     }
 
     /// Generates the existing palette and assesses every entry against a background.
@@ -344,16 +312,7 @@ public struct AccessiblePaletteGenerator {
     ///   - name: The name for the theme
     /// - Returns: A theme with a black-and-white text/background pair; assess other role combinations before use.
     public func generateAccessibleTheme(from seedColor: Color, name: String) -> ColorTheme {
-        // Use simpler, more deterministic approach for theme generation
-
-        // Find a good background color (usually white or a very light color)
         let darkBackground = seedColor.wcagRelativeLuminance() > 0.5
-        let backgroundColor = darkBackground ? Color.black : Color.white
-
-        // Find a good text color that contrasts with the background
-        let textColor = darkBackground ? Color.white : Color.black
-
-        // Generate a complementary color for accent
         guard let hsl = seedColor.hslComponents() else {
             return ColorTheme(
                 name: name,
@@ -365,80 +324,164 @@ public struct AccessiblePaletteGenerator {
             )
         }
 
-        // Create complementary color (opposite hue)
-        let accentHue = (hsl.hue + 0.5).truncatingRemainder(dividingBy: 1.0)
-        let accentColor = Color(hue: accentHue, saturation: min(hsl.saturation + 0.1, 1.0), lightness: hsl.lightness)
-
-        // Create secondary color (adjacent hue)
-        let secondaryHue = (hsl.hue + 0.25).truncatingRemainder(dividingBy: 1.0)
-        let secondaryColor = Color(hue: secondaryHue, saturation: hsl.saturation, lightness: hsl.lightness)
-
-        // Create the theme
+        func shifted(by turns: CGFloat, saturation: CGFloat) -> Color {
+            Color(
+                hue: (hsl.hue + turns).truncatingRemainder(dividingBy: 1),
+                saturation: saturation,
+                lightness: hsl.lightness
+            )
+        }
         return ColorTheme(
             name: name,
             primary: seedColor,
-            secondary: secondaryColor,
-            accent: accentColor,
-            background: backgroundColor,
-            text: textColor
+            secondary: shifted(by: 0.25, saturation: hsl.saturation),
+            accent: shifted(by: 0.5, saturation: min(hsl.saturation + 0.1, 1)),
+            background: darkBackground ? .black : .white,
+            text: darkBackground ? .white : .black
         )
     }
+}
 
-    // MARK: - Private Helper Methods
+/// All mutable state belongs to one generation request, including the accepted
+/// coordinates. Keep the caller's generator in place so rejected trials advance it.
+private struct PaletteSearch {
+    typealias HSL = ColorCache.HSL
 
-    private typealias HSL = (hue: CGFloat, saturation: CGFloat, lightness: CGFloat)
+    private static let attemptLimit = 100
+    private static let fallbacks: [Color] = [.red, .green, .blue, .orange, .purple, .yellow, .pink]
 
-    /// Generates a color that contrasts well with the given color.
-    ///
-    /// This method creates a new color by:
-    /// 1. Shifting the hue significantly
-    /// 2. Adjusting lightness for contrast
-    /// 3. Increasing saturation for vibrancy
-    /// 4. Verifying the contrast ratio
-    private func generateContrastingColor<R: RandomNumberGenerator>(
-        for color: Color,
-        hsl: HSL,
-        using random: inout R
-    ) -> Color {
-        // Shift hue using the supplied sequence; retain the existing lightness heuristic.
-        let hueShift = Double.random(in: 0.2...0.8, using: &random)
-        let newHue = (hsl.hue + hueShift).truncatingRemainder(dividingBy: 1.0)
+    let seed: Color
+    let configuration: AccessiblePaletteGenerator.Configuration
+    private var colors: [Color] = []
+    private var accepted: [HSL] = []
 
-        // Make lightness adjustment more dramatic
-        let lightnessShift = hsl.lightness < 0.5 ? 0.4 : -0.4
-        let newLightness = max(0.1, min(0.9, hsl.lightness + lightnessShift))
-
-        // Increase saturation slightly for more vibrant colors
-        let newSaturation = min(1.0, hsl.saturation + 0.1)
-
-        let contrastingColor = Color(hue: newHue, saturation: newSaturation, lightness: newLightness)
-
-        // Verify the contrast ratio meets our requirements
-        let ratio = color.wcagContrastRatio(with: contrastingColor)
-
-        if ratio >= configuration.minimumContrastRatio {
-            return contrastingColor
+    init(seed: Color, configuration: AccessiblePaletteGenerator.Configuration) {
+        self.seed = seed
+        self.configuration = configuration
+        // Bound storage even when the caller requests Int.max entries.
+        let capacity = min(configuration.paletteSize, 3 + Self.attemptLimit + Self.fallbacks.count)
+        colors.reserveCapacity(capacity)
+        colors.append(seed)
+        if configuration.includeBlackAndWhite {
+            colors.append(.black)
+            colors.append(.white)
         }
-
-        // If contrast is insufficient, create a more extreme version
-        let extremeLightness = hsl.lightness < 0.5 ? 0.9 : 0.1
-        return Color(hue: newHue, saturation: newSaturation, lightness: extremeLightness)
+        if colors.count < configuration.paletteSize { accepted.reserveCapacity(capacity) }
     }
 
-    /// Determines if two colors are visually similar
-    private func areColorsSimilar(_ hsl1: HSL, _ hsl2: HSL) -> Bool {
-        let turns = abs(hsl1.hue - hsl2.hue)
-        let hueDiff = min(turns, 1 - turns)
-        let saturationDiff = abs(hsl1.saturation - hsl2.saturation)
-        let lightnessDiff = abs(hsl1.lightness - hsl2.lightness)
+    mutating func generate<R: RandomNumberGenerator>(using random: inout R) -> [Color] {
+        let size = configuration.paletteSize
+        guard colors.count < size else { return colors }
+        for color in colors {
+            if let hsl = color.hslComponents() { accepted.append(hsl) }
+        }
 
-        // Define thresholds for similarity - more lenient to prevent freezing
-        let hueThreshold = 0.15
-        let saturationThreshold = 0.25
-        let lightnessThreshold = 0.25
+        if let source = seed.hslComponents() {
+            let trials = Trials(seed: seed, source: source, minimumRatio: configuration.minimumContrastRatio)
+            for _ in 0..<Self.attemptLimit {
+                let shift = Double.random(in: 0.2...0.8, using: &random)
+                let (color, hsl) = trials.candidate(shift: shift)
+                appendDistinct(color, hsl: hsl)
+                if colors.count == size { return colors }
+            }
+        }
 
-        return hueDiff < hueThreshold &&
-               saturationDiff < saturationThreshold &&
-               lightnessDiff < lightnessThreshold
+        for color in Self.fallbacks {
+            appendDistinct(color, hsl: color.hslComponents())
+            if colors.count == size { break }
+        }
+        return colors
+    }
+
+    private mutating func appendDistinct(_ color: Color, hsl: HSL?) {
+        if let hsl {
+            for other in accepted {
+                let turns = abs(other.hue - hsl.hue)
+                if min(turns, 1 - turns) < 0.15,
+                   abs(other.saturation - hsl.saturation) < 0.25,
+                   abs(other.lightness - hsl.lightness) < 0.25 {
+                    return
+                }
+            }
+            accepted.append(hsl)
+        }
+        colors.append(color)
+    }
+
+    /// The hue shift is the only changing input. Resolve a fixed seed once, but
+    /// let dynamic seeds follow the current appearance on every draw.
+    private struct Trials {
+        let seed: Color
+        let key: ColorCache.ColorKey?
+        let luminance: Double?
+        let minimumRatio: Double
+        let hue: CGFloat
+        let saturation: CGFloat
+        let lightness: CGFloat
+        let extreme: CGFloat
+
+        init(seed: Color, source: HSL, minimumRatio: Double) {
+            self.seed = seed
+            self.minimumRatio = minimumRatio
+            hue = source.hue
+            saturation = min(1, source.saturation + 0.1)
+            let lighten = source.lightness < 0.5
+            lightness = max(0.1, min(0.9, source.lightness + (lighten ? 0.4 : -0.4)))
+            extreme = lighten ? 0.9 : 0.1
+            key = ColorCache.ColorKey(seed)
+            if key != nil, let rgba = AppearanceResolvedSRGBA.resolve(seed), rgba.alpha >= 1 {
+                luminance = SRGBColorConversion.wcagRelativeLuminance((rgba.red, rgba.green, rgba.blue))
+            } else {
+                luminance = nil
+            }
+        }
+
+        func candidate(shift: Double) -> (Color, HSL?) {
+            let angle = (hue + shift).truncatingRemainder(dividingBy: 1)
+            let proposal = Swatch(hue: angle, saturation: saturation, lightness: lightness)
+            func fallback() -> (Color, HSL?) {
+                Swatch(hue: angle, saturation: saturation, lightness: extreme).resolved()
+            }
+
+            guard let key, let proposalKey = proposal.key else {
+                return seed.wcagContrastRatio(with: proposal.color) >= minimumRatio
+                    ? proposal.resolved() : fallback()
+            }
+            guard let luminance else { return fallback() }
+
+            // Even rejected proposals populate the public contrast cache. Only
+            // the generated swatch is known to be opaque by construction.
+            var channels: Swatch.Channels?
+            let ratio = ColorCache.shared.contrastRatio(between: key, and: proposalKey) {
+                let rgb = proposal.color.rgbaComponents()
+                channels = rgb
+                let other = SRGBColorConversion.wcagRelativeLuminance((rgb.red, rgb.green, rgb.blue))
+                return SRGBColorConversion.contrastRatio(luminance, other)
+            }
+            guard ratio >= minimumRatio || lightness == extreme else { return fallback() }
+            return proposal.resolved(reusing: channels)
+        }
+    }
+
+    /// Reuse the proposal's resolved channels when contrast and HSL both miss.
+    /// Both paths use the same platform conversion as the public color methods.
+    private struct Swatch {
+        typealias Channels = (red: Double, green: Double, blue: Double, alpha: Double)
+
+        let color: Color
+        let key: ColorCache.ColorKey?
+
+        init(hue: CGFloat, saturation: CGFloat, lightness: CGFloat) {
+            color = Color(hue: hue, saturation: saturation, lightness: lightness)
+            key = ColorCache.ColorKey(color)
+        }
+
+        func resolved(reusing components: Channels? = nil) -> (Color, HSL?) {
+            let hsl = ColorCache.shared.hsl(for: key) {
+                guard let rgba = components ?? AppearanceResolvedSRGBA.resolve(color) else { return nil }
+                return SRGBColorConversion.appearanceHSL(rgba)
+            }
+            return (color, hsl)
+        }
     }
 }

@@ -92,25 +92,10 @@ public extension Color {
     ///           and lightness (0.0-1.0), or `nil` when the color cannot be resolved to
     ///           sRGB components at all, as for a pattern color.
     func hslComponents() -> (hue: CGFloat, saturation: CGFloat, lightness: CGFloat)? {
-        // Check cache first
-        if let cachedComponents = ColorCache.shared.getCachedHSLComponents(for: self) {
-            return cachedComponents
+        ColorCache.shared.hsl(for: ColorCache.ColorKey(self)) {
+            guard let components = AppearanceResolvedSRGBA.resolve(self) else { return nil }
+            return SRGBColorConversion.appearanceHSL(components)
         }
-
-        // Resolve through the platform types. Reading raw cgColor components required at
-        // least three of them, so named SwiftUI colors and grayscale reported no value and
-        // silently made adjustedForMode(isDarkMode:) and adjustedForAccessibility no-ops.
-        guard let components = AppearanceResolvedSRGBA.resolve(self) else { return nil }
-
-        let hsl = SRGBColorConversion.boundedHSL(components)
-        let h = CGFloat(hsl.hue)
-        let s = CGFloat(hsl.saturation)
-        let l = CGFloat(hsl.lightness)
-
-        // Cache the result
-        ColorCache.shared.cacheHSLComponents(for: self, hue: h, saturation: s, lightness: l)
-
-        return (h, s, l)
     }
 
     /// Creates a `Color` from HSL (Hue, Saturation, Lightness) values.
@@ -208,6 +193,13 @@ public extension Color {
 }
 
 extension SRGBColorConversion {
+    static func appearanceHSL(
+        _ components: (red: Double, green: Double, blue: Double, alpha: Double)
+    ) -> ColorCache.HSL {
+        let hsl = boundedHSL(components)
+        return (CGFloat(hsl.hue), CGFloat(hsl.saturation), CGFloat(hsl.lightness))
+    }
+
     static func boundedHSL(
         _ components: (red: Double, green: Double, blue: Double, alpha: Double)
     ) -> (hue: Double, saturation: Double, lightness: Double) {
