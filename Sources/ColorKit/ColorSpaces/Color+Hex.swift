@@ -60,30 +60,35 @@ public extension Color {
     ///                 Invalid digits or incomplete hexadecimal input return `nil`.
     ///
     init?(hex: String) {
-        let r, g, b, a: CGFloat
-
-        var hexSanitized = hex.trimmingCharacters(in: .whitespacesAndNewlines)
-        hexSanitized = hexSanitized.replacingOccurrences(of: "#", with: "")
-
-        guard hexSanitized.allSatisfy(\.isHexDigit),
-              let hexNumber = UInt64(hexSanitized, radix: 16) else { return nil }
-
-        switch hexSanitized.count {
-        case 6:
-            r = CGFloat((hexNumber & 0xFF0000) >> 16) / 255
-            g = CGFloat((hexNumber & 0x00FF00) >> 8) / 255
-            b = CGFloat(hexNumber & 0x0000FF) / 255
-            a = 1.0
-        case 8:
-            r = CGFloat((hexNumber & 0xFF000000) >> 24) / 255
-            g = CGFloat((hexNumber & 0x00FF0000) >> 16) / 255
-            b = CGFloat((hexNumber & 0x0000FF00) >> 8) / 255
-            a = CGFloat(hexNumber & 0x000000FF) / 255
-        default:
+        var packed: UInt32 = 0
+        var digits = 0
+        for byte in hex.trimmingCharacters(in: .whitespacesAndNewlines).utf8 {
+            if byte == 35 { continue } // Preserve removal of '#' anywhere in the input.
+            guard digits < 8, let value = Self.hexDigit(byte) else { return nil }
+            packed = (packed << 4) | value
+            digits += 1
+        }
+        if digits == 6 {
+            packed = (packed << 8) | 0xFF
+        } else if digits != 8 {
             return nil
         }
 
-        self.init(red: r, green: g, blue: b, opacity: a)
+        self.init(
+            red: Double(packed >> 24) / 255,
+            green: Double((packed >> 16) & 0xFF) / 255,
+            blue: Double((packed >> 8) & 0xFF) / 255,
+            opacity: Double(packed & 0xFF) / 255
+        )
+    }
+
+    private static func hexDigit(_ byte: UInt8) -> UInt32? {
+        switch byte {
+        case 48...57: return UInt32(byte - 48)
+        case 65...70: return UInt32(byte - 65 + 10)
+        case 97...102: return UInt32(byte - 97 + 10)
+        default: return nil
+        }
     }
 
     /// Returns the hexadecimal representation of the color.
@@ -108,8 +113,8 @@ public extension Color {
     /// - Returns: A hexadecimal string in the format `#RRGGBBAA` representing
     ///           the color, or `nil` if conversion fails.
     func hexValue() -> String? {
-        guard let hex = hexComponents() else { return nil }
-        return "#\(hex.red)\(hex.green)\(hex.blue)\(hex.alpha)"
+        guard let rgba = ResolvedSRGBA.resolve(self), rgba.isInSRGBGamut else { return nil }
+        return rgba.hexValue
     }
 
     /// Returns the hexadecimal representation of the color.
@@ -177,11 +182,11 @@ public extension Color {
     func hexComponents() -> (red: String, green: String, blue: String, alpha: String)? {
         guard let rgba = ResolvedSRGBA.resolve(self), rgba.isInSRGBGamut else { return nil }
 
-        return (
-            red: String(format: "%02X", Int(round(rgba.red * 255))),
-            green: String(format: "%02X", Int(round(rgba.green * 255))),
-            blue: String(format: "%02X", Int(round(rgba.blue * 255))),
-            alpha: String(format: "%02X", Int(round(rgba.alpha * 255)))
-        )
+        let bytes = rgba.hexUTF8
+        guard let red = String(bytes: bytes[1...2], encoding: .utf8),
+              let green = String(bytes: bytes[3...4], encoding: .utf8),
+              let blue = String(bytes: bytes[5...6], encoding: .utf8),
+              let alpha = String(bytes: bytes[7...8], encoding: .utf8) else { return nil }
+        return (red, green, blue, alpha)
     }
 }

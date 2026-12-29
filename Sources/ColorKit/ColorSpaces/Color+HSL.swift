@@ -92,8 +92,12 @@ public extension Color {
     ///           and lightness (0.0-1.0), or `nil` when the color cannot be resolved to
     ///           sRGB components at all, as for a pattern color.
     func hslComponents() -> (hue: CGFloat, saturation: CGFloat, lightness: CGFloat)? {
+        hslComponents(resolving: AppearanceResolvedSRGBA.resolve(self))
+    }
+
+    internal func hslComponents(resolving source: @autoclosure () -> AppearanceResolvedSRGBA.Components?) -> ColorCache.HSL? {
         ColorCache.shared.hsl(for: ColorCache.ColorKey(self)) {
-            guard let components = AppearanceResolvedSRGBA.resolve(self) else { return nil }
+            guard let components = source() else { return nil }
             return SRGBColorConversion.appearanceHSL(components)
         }
     }
@@ -144,6 +148,10 @@ public extension Color {
         let clampedLightness = max(0, min(1, lightness))
 
         let c = (1 - abs(2 * clampedLightness - 1)) * clampedSaturation
+        if c == 0 {
+            self.init(red: clampedLightness, green: clampedLightness, blue: clampedLightness)
+            return
+        }
         let x = c * (1 - abs(fmod(clampedHue * 6, 2) - 1))
         let m = clampedLightness - c / 2
 

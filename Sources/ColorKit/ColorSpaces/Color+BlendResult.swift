@@ -52,9 +52,7 @@ public extension Color {
             return .failure(.unavailableInputs(base: nil, blend: issue))
         }
 
-        var red = base.red
-        var green = base.green
-        var blue = base.blue
+        var rgb = (r: base.red, g: base.green, b: base.blue)
         if amount != 0, blend.alpha != 0 {
             let mixed = mode.blend(
                 base: (base.red, base.green, base.blue),
@@ -63,22 +61,19 @@ public extension Color {
             guard mixed.r.isFinite, mixed.g.isFinite, mixed.b.isFinite else {
                 return .failure(.nonfiniteResult)
             }
-            if amount == 1, blend.alpha == 1 {
-                red = mixed.r
-                green = mixed.g
-                blue = mixed.b
-            } else {
-                red += (mixed.r - base.red) * amount * blend.alpha
-                green += (mixed.g - base.green) * amount * blend.alpha
-                blue += (mixed.b - base.blue) * amount * blend.alpha
-            }
+            rgb = amount == 1 && blend.alpha == 1 ? mixed : base.mixing(mixed, amount: amount, alpha: blend.alpha)
         }
-        guard red.isFinite, green.isFinite, blue.isFinite else { return .failure(.nonfiniteResult) }
-        // Construct through Core Graphics to retain finite extended components beyond Float's range.
-        guard let space = ResolvedSRGBA.extendedSpace,
-              let output = CGColor(colorSpace: space, components: [red, green, blue, base.alpha]) else {
-            return .failure(.nonfiniteResult)
-        }
-        return .success(Color(output))
+        guard let output = base.extendedColor(rgb) else { return .failure(.nonfiniteResult) }
+        return .success(output)
+    }
+}
+
+extension ResolvedSRGBA {
+    // Core Graphics retains finite extended components beyond Float's range.
+    func extendedColor(_ rgb: BlendChannels) -> Color? {
+        guard rgb.r.isFinite, rgb.g.isFinite, rgb.b.isFinite,
+              let space = Self.extendedSpace,
+              let output = CGColor(colorSpace: space, components: [rgb.r, rgb.g, rgb.b, alpha]) else { return nil }
+        return Color(output)
     }
 }

@@ -19,29 +19,32 @@ public enum ColorVisionDeficiency: CaseIterable, Identifiable, Sendable {
     var matrix: ColorVisionMatrix {
         // Machado, Oliveira, and Fernandes (2009), severity 1.0.
         switch self {
-        case .protanopia:
-            return ColorVisionMatrix(
-                red: .init(red: 0.152286, green: 1.052583, blue: -0.204868),
-                green: .init(red: 0.114503, green: 0.786281, blue: 0.099216),
-                blue: .init(red: -0.003882, green: -0.048116, blue: 1.051998)
-            )
-        case .deuteranopia:
-            return ColorVisionMatrix(
-                red: .init(red: 0.367322, green: 0.860646, blue: -0.227968),
-                green: .init(red: 0.280085, green: 0.672501, blue: 0.047413),
-                blue: .init(red: -0.011820, green: 0.042940, blue: 0.968881)
-            )
-        case .tritanopia:
-            return ColorVisionMatrix(
-                red: .init(red: 1.255528, green: -0.076749, blue: -0.178779),
-                green: .init(red: -0.078411, green: 0.930809, blue: 0.147602),
-                blue: .init(red: 0.004733, green: 0.691367, blue: 0.303900)
-            )
+        case .protanopia: .protanopia
+        case .deuteranopia: .deuteranopia
+        case .tritanopia: .tritanopia
         }
     }
 }
 
 struct ColorVisionMatrix: Sendable {
+    static let protanopia = Self(
+        red: .init(red: 0.152286, green: 1.052583, blue: -0.204868),
+        green: .init(red: 0.114503, green: 0.786281, blue: 0.099216),
+        blue: .init(red: -0.003882, green: -0.048116, blue: 1.051998)
+    )
+
+    static let deuteranopia = Self(
+        red: .init(red: 0.367322, green: 0.860646, blue: -0.227968),
+        green: .init(red: 0.280085, green: 0.672501, blue: 0.047413),
+        blue: .init(red: -0.011820, green: 0.042940, blue: 0.968881)
+    )
+
+    static let tritanopia = Self(
+        red: .init(red: 1.255528, green: -0.076749, blue: -0.178779),
+        green: .init(red: -0.078411, green: 0.930809, blue: 0.147602),
+        blue: .init(red: 0.004733, green: 0.691367, blue: 0.303900)
+    )
+
     struct Row: Sendable {
         let red: CGFloat
         let green: CGFloat
@@ -96,7 +99,7 @@ private extension CGFloat {
     }
 
     var nonlinearSRGB: Self {
-        self <= 0.0031308 ? self * 12.92 : 1.055 * pow(self, 1 / 2.4) - 0.055
+        SRGBColorConversion.encoded(self)
     }
 
     var clampedToUnitRange: Self {

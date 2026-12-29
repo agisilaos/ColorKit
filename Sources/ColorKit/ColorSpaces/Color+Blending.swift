@@ -43,7 +43,7 @@ public extension Color {
     /// source-over compositing.
     ///
     /// Nonpositive amounts return the receiver immediately. Other finite amounts
-    /// are clamped to 0–1, and unavailable inputs return the receiver. Full-strength
+    /// are clamped to 0–1, and unavailable inputs or nonfinite arithmetic return the receiver. Full-strength
     /// calls may return a legacy cached value. Use ``blendResult(with:mode:amount:)``
     /// to distinguish a computed result from an unavailable operation.
     ///
@@ -106,7 +106,7 @@ public extension Color {
             return self
         }
 
-        let cacheMode = amount >= 1 ? String(describing: mode) : nil
+        let cacheMode = amount >= 1 ? mode.cacheToken : nil
         if let cacheMode,
            let cached = ColorCache.shared.getCachedBlendedColor(color1: self, with: color, blendMode: cacheMode) {
             return cached
@@ -120,29 +120,14 @@ public extension Color {
             return self
         }
 
-        let r1 = base.red
-        let g1 = base.green
-        let b1 = base.blue
-        let a1 = base.alpha
+        let mixed = mode.blend(base: (base.red, base.green, base.blue), blend: (blend.red, blend.green, blend.blue))
+        let rgb = base.mixing(mixed, amount: max(0, min(1, amount)), alpha: blend.alpha)
+        guard Float(rgb.r).isFinite, Float(rgb.g).isFinite, Float(rgb.b).isFinite else {
+            // SwiftUI narrows channels to Float. Keep these out of the platform color cache.
+            return base.extendedColor(rgb) ?? self
+        }
+        let resultColor = Color(.sRGB, red: rgb.r, green: rgb.g, blue: rgb.b, opacity: base.alpha)
 
-        let r2 = blend.red
-        let g2 = blend.green
-        let b2 = blend.blue
-        let a2 = blend.alpha
-
-        // Apply the blending function with amount
-        let blendResult = mode.blend(base: (r1, g1, b1), blend: (r2, g2, b2))
-
-        // Apply the amount blending
-        let clampedAmount = max(0, min(1, amount))
-        let r = r1 + (blendResult.r - r1) * clampedAmount * a2
-        let g = g1 + (blendResult.g - g1) * clampedAmount * a2
-        let b = b1 + (blendResult.b - b1) * clampedAmount * a2
-
-        // Create the result color
-        let resultColor = Color(.sRGB, red: r, green: g, blue: b, opacity: a1)
-
-        // Cache the result if amount is 1.0 (full blend)
         if let cacheMode {
             ColorCache.shared.cacheBlendedColor(color1: self, with: color, blendMode: cacheMode, result: resultColor)
         }
@@ -686,5 +671,36 @@ public enum BlendMode {
         } else {
             return 1 - min(1, (1 - base) / blend)
         }
+    }
+}
+
+extension BlendMode {
+    var cacheToken: String {
+        switch self {
+        case .normal: "normal"
+        case .multiply: "multiply"
+        case .screen: "screen"
+        case .overlay: "overlay"
+        case .darken: "darken"
+        case .lighten: "lighten"
+        case .colorDodge: "colorDodge"
+        case .colorBurn: "colorBurn"
+        case .hardLight: "hardLight"
+        case .softLight: "softLight"
+        case .difference: "difference"
+        case .exclusion: "exclusion"
+        }
+    }
+}
+
+extension ResolvedSRGBA {
+    typealias BlendChannels = (r: CGFloat, g: CGFloat, b: CGFloat)
+
+    func mixing(_ channels: BlendChannels, amount: CGFloat, alpha: CGFloat) -> BlendChannels {
+        (
+            red + (channels.r - red) * amount * alpha,
+            green + (channels.g - green) * amount * alpha,
+            blue + (channels.b - blue) * amount * alpha
+        )
     }
 }

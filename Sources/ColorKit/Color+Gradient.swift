@@ -85,6 +85,7 @@ public extension Color {
         guard steps > 1 else { return [self] }
 
         var colors: [Color] = []
+        colors.reserveCapacity(min(steps, 4_096))
         appendRamp(to: to, steps: steps, in: colorSpace, into: &colors)
         return colors
     }
@@ -125,7 +126,7 @@ public extension Color {
 
         // Create complementary color (opposite on the color wheel)
         let complementaryHue = fmod(hsl.hue + 0.5, 1.0)
-        let complementaryColor = Color(hue: complementaryHue, saturation: hsl.saturation, lightness: hsl.lightness)
+        let complementaryColor = Self.companion(hue: complementaryHue, matching: hsl)
 
         return linearGradient(to: complementaryColor, steps: steps, in: colorSpace)
     }
@@ -170,8 +171,8 @@ public extension Color {
         let startHue = fmod(hsl.hue - angle / 2 + 1.0, 1.0)
         let endHue = fmod(hsl.hue + angle / 2, 1.0)
 
-        let startColor = Color(hue: startHue, saturation: hsl.saturation, lightness: hsl.lightness)
-        let endColor = Color(hue: endHue, saturation: hsl.saturation, lightness: hsl.lightness)
+        let startColor = Self.companion(hue: startHue, matching: hsl)
+        let endColor = Self.companion(hue: endHue, matching: hsl)
 
         return startColor.linearGradient(to: endColor, steps: steps, in: colorSpace)
     }
@@ -213,8 +214,8 @@ public extension Color {
         let triad1Hue = fmod(hsl.hue + 1.0 / 3.0, 1.0)
         let triad2Hue = fmod(hsl.hue + 2.0 / 3.0, 1.0)
 
-        let triad1 = Color(hue: triad1Hue, saturation: hsl.saturation, lightness: hsl.lightness)
-        let triad2 = Color(hue: triad2Hue, saturation: hsl.saturation, lightness: hsl.lightness)
+        let triad1 = Self.companion(hue: triad1Hue, matching: hsl)
+        let triad2 = Self.companion(hue: triad2Hue, matching: hsl)
 
         return gradient(through: [self, triad1, triad2, self], steps: steps, in: colorSpace)
     }
@@ -254,6 +255,7 @@ public extension Color {
         guard steps > 1, let hsl = self.hslComponents() else { return [self] }
 
         var colors: [Color] = []
+        colors.reserveCapacity(min(steps, 4_096))
         let lightnessStep = (lightnessRange.upperBound - lightnessRange.lowerBound) / CGFloat(steps - 1)
 
         for step in 0..<steps {
@@ -303,8 +305,8 @@ public extension Color {
         let split1Hue = fmod(complementHue - angle + 1.0, 1.0)
         let split2Hue = fmod(complementHue + angle, 1.0)
 
-        let split1 = Color(hue: split1Hue, saturation: hsl.saturation, lightness: hsl.lightness)
-        let split2 = Color(hue: split2Hue, saturation: hsl.saturation, lightness: hsl.lightness)
+        let split1 = Self.companion(hue: split1Hue, matching: hsl)
+        let split2 = Self.companion(hue: split2Hue, matching: hsl)
 
         return gradient(through: [self, split1, split2, self], steps: steps, in: colorSpace)
     }
@@ -350,24 +352,31 @@ public extension Color {
         let hue3 = fmod(hsl.hue + 0.5, 1.0)
         let hue4 = fmod(hue2 + 0.5, 1.0)
 
-        let color2 = Color(hue: hue2, saturation: hsl.saturation, lightness: hsl.lightness)
-        let color3 = Color(hue: hue3, saturation: hsl.saturation, lightness: hsl.lightness)
-        let color4 = Color(hue: hue4, saturation: hsl.saturation, lightness: hsl.lightness)
+        let color2 = Self.companion(hue: hue2, matching: hsl)
+        let color3 = Self.companion(hue: hue3, matching: hsl)
+        let color4 = Self.companion(hue: hue4, matching: hsl)
 
         return gradient(through: [self, color2, color3, color4, self], steps: steps, in: colorSpace)
     }
 
+    private static func companion(hue: CGFloat, matching hsl: ColorCache.HSL) -> Color {
+        // fmod keeps the dividend's sign. Wrap negative turns before the HSL initializer clamps them.
+        Color(hue: hue < 0 ? hue + 1 : hue, saturation: hsl.saturation, lightness: hsl.lightness)
+    }
+
     private func appendRamp(to end: Color, steps: Int, in space: GradientColorSpace, into output: inout [Color]) {
         // The previous segment already supplied the join.
+        var ramp = ColorRamp(start: self, end: end, space: space)
         let first = output.isEmpty ? 0 : 1
         for step in first..<steps {
             let amount = CGFloat(step) / CGFloat(steps - 1)
-            output.append(interpolated(with: end, amount: amount, in: space))
+            output.append(ramp.sample(amount))
         }
     }
 
     private func gradient(through stops: [Color], steps: Int, in colorSpace: GradientColorSpace) -> [Color] {
         var result: [Color] = []
+        result.reserveCapacity(1 + (stops.count - 1) * min(steps - 1, 4_096))
         for (start, end) in zip(stops, stops.dropFirst()) {
             start.appendRamp(to: end, steps: steps, in: colorSpace, into: &result)
         }
@@ -404,115 +413,88 @@ public extension Color {
     ///   - colorSpace: The color space for interpolation (default: .rgb).
     /// - Returns: The interpolated color.
     func interpolated(with color: Color, amount: CGFloat, in colorSpace: GradientColorSpace = .rgb) -> Color {
-        let clampedAmount = max(0, min(1, amount))
-        let cacheSpace = String(describing: colorSpace)
+        var ramp = ColorRamp(start: self, end: color, space: colorSpace)
+        return ramp.sample(max(0, min(1, amount)))
+    }
+}
 
-        // Check cache first
-        if let cachedColor = ColorCache.shared.getCachedInterpolatedColor(
-            color1: self,
-            with: color,
-            amount: clampedAmount,
-            colorSpace: cacheSpace
+private struct ColorRamp {
+    let start: Color
+    let end: Color
+    let space: GradientColorSpace
+
+    // A hit (including a caller-provided override) needs no endpoint conversions.
+    private lazy var interpolate = prepare()
+
+    init(start: Color, end: Color, space: GradientColorSpace) {
+        self.start = start
+        self.end = end
+        self.space = space
+    }
+
+    mutating func sample(_ amount: CGFloat) -> Color {
+        let cache = ColorCache.shared
+        if let cached = cache.getCachedInterpolatedColor(
+            color1: start, with: end, amount: amount, colorSpace: space.cacheToken
         ) {
-            return cachedColor
+            return cached
         }
-
-        // If not in cache, perform the interpolation
-        let result: Color
-        switch colorSpace {
-        case .rgb:
-            result = interpolateRGB(with: color, amount: clampedAmount)
-        case .hsl:
-            result = interpolateHSL(with: color, amount: clampedAmount)
-        case .lab:
-            result = interpolateLAB(with: color, amount: clampedAmount)
-        }
-
-        // Cache the result
-        ColorCache.shared.cacheInterpolatedColor(
-            color1: self,
-            with: color,
-            amount: clampedAmount,
-            colorSpace: cacheSpace,
-            result: result
+        let result = interpolate(amount)
+        cache.cacheInterpolatedColor(
+            color1: start, with: end, amount: amount, colorSpace: space.cacheToken, result: result
         )
-
         return result
     }
 
-    /// Interpolates between this color and another color in RGB space.
-    private func interpolateRGB(with color: Color, amount: CGFloat) -> Color {
-        // Resolve through the resolved sRGBA snapshot. Reading raw cgColor components
-        // treated a wider-gamut color as though it were sRGB and rejected grayscale
-        // outright, which silently returned this color uninterpolated.
-        guard let start = ResolvedSRGBA.resolve(self),
-              let end = ResolvedSRGBA.resolve(color) else {
-            return self
+    private func prepare() -> (CGFloat) -> Color {
+        if space == .hsl, let interpolate = prepareHSL() { return interpolate }
+        guard let first = ResolvedSRGBA.resolve(start), let last = ResolvedSRGBA.resolve(end) else {
+            return { [start] _ in start }
         }
 
-        let r1 = start.red
-        let g1 = start.green
-        let b1 = start.blue
-        let a1 = start.alpha
-
-        let r2 = end.red
-        let g2 = end.green
-        let b2 = end.blue
-        let a2 = end.alpha
-
-        let r = r1 + (r2 - r1) * amount
-        let g = g1 + (g2 - g1) * amount
-        let b = b1 + (b2 - b1) * amount
-        let a = a1 + (a2 - a1) * amount
-
-        return Color(.sRGB, red: r, green: g, blue: b, opacity: a)
-    }
-
-    /// Interpolates between this color and another color in HSL space.
-    private func interpolateHSL(with color: Color, amount: CGFloat) -> Color {
-        guard let hsl1 = self.hslComponents(),
-              let hsl2 = color.hslComponents(),
-              let start = AppearanceResolvedSRGBA.resolve(self),
-              let end = AppearanceResolvedSRGBA.resolve(color) else {
-            return interpolateRGB(with: color, amount: amount)
-        }
-
-        // Handle hue interpolation specially to ensure we go the shortest way around the color wheel
-        var hue1 = hsl1.hue
-        var hue2 = hsl2.hue
-
-        // Ensure we go the shortest way around the color wheel
-        if abs(hue2 - hue1) > 0.5 {
-            if hue1 > hue2 {
-                hue2 += 1.0
-            } else {
-                hue1 += 1.0
+        if space == .lab, let from = start.labComponents(resolving: first), let to = end.labComponents(resolving: last) {
+            return { amount in
+                let lightness = from.L + (to.L - from.L) * amount
+                let a = from.a + (to.a - from.a) * amount
+                let b = from.b + (to.b - from.b) * amount
+                let alpha = first.alpha + (last.alpha - first.alpha) * amount
+                return Color(L: lightness, a: a, b: b).opacity(alpha)
             }
         }
 
-        let h = fmod(hue1 + (hue2 - hue1) * amount, 1.0)
-        let s = hsl1.saturation + (hsl2.saturation - hsl1.saturation) * amount
-        let l = hsl1.lightness + (hsl2.lightness - hsl1.lightness) * amount
-
-        let alpha = start.alpha + (end.alpha - start.alpha) * amount
-        return Color(hue: h, saturation: s, lightness: l).opacity(alpha)
+        return { amount in
+            Color(
+                .sRGB,
+                red: first.red + (last.red - first.red) * amount,
+                green: first.green + (last.green - first.green) * amount,
+                blue: first.blue + (last.blue - first.blue) * amount,
+                opacity: first.alpha + (last.alpha - first.alpha) * amount
+            )
+        }
     }
 
-    /// Interpolates between this color and another color in LAB space.
-    private func interpolateLAB(with color: Color, amount: CGFloat) -> Color {
-        guard let lab1 = self.labComponents(),
-              let lab2 = color.labComponents(),
-              let start = ResolvedSRGBA.resolve(self),
-              let end = ResolvedSRGBA.resolve(color) else {
-            return interpolateRGB(with: color, amount: amount)
+    private func prepareHSL() -> ((CGFloat) -> Color)? {
+        guard let first = AppearanceResolvedSRGBA.resolve(start),
+              let last = AppearanceResolvedSRGBA.resolve(end),
+              let from = start.hslComponents(resolving: first),
+              let to = end.hslComponents(resolving: last) else { return nil }
+
+        var hue1 = from.hue
+        var hue2 = to.hue
+        if abs(hue2 - hue1) > 0.5 {
+            if hue1 > hue2 {
+                hue2 += 1
+            } else {
+                hue1 += 1
+            }
         }
-
-        let L = lab1.L + (lab2.L - lab1.L) * amount
-        let a = lab1.a + (lab2.a - lab1.a) * amount
-        let b = lab1.b + (lab2.b - lab1.b) * amount
-
-        let alpha = start.alpha + (end.alpha - start.alpha) * amount
-        return Color(L: L, a: a, b: b).opacity(alpha)
+        return { amount in
+            let hue = fmod(hue1 + (hue2 - hue1) * amount, 1)
+            let saturation = from.saturation + (to.saturation - from.saturation) * amount
+            let lightness = from.lightness + (to.lightness - from.lightness) * amount
+            let alpha = first.alpha + (last.alpha - first.alpha) * amount
+            return Color(hue: hue, saturation: saturation, lightness: lightness).opacity(alpha)
+        }
     }
 }
 
@@ -549,4 +531,14 @@ public enum GradientColorSpace: CaseIterable {
 
     /// CIE L*a*b* color space interpolation
     case lab
+}
+
+extension GradientColorSpace {
+    var cacheToken: String {
+        switch self {
+        case .rgb: "rgb"
+        case .hsl: "hsl"
+        case .lab: "lab"
+        }
+    }
 }

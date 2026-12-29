@@ -5,6 +5,8 @@ All notable changes to ColorKit will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Wrap negative hue offsets in analogous, split-complementary and tetradic gradients. A negative quarter-turn from red now reaches violet. Pass zero for a zero offset.
+- Preserve finite extended-sRGB blend channels beyond Float range. Legacy blending returns the base color if arithmetic overflows. Use `blendResult(with:mode:amount:)` to distinguish arithmetic failure from an unchanged color.
 - Preserve all four channels in the deprecated identity color matrix.
 - Report unavailable measurements and conversion issues in the inspectors and debugger. The color space inspector now labels extended sRGB fractions and shows alpha.
 - Apply large-text thresholds to bold samples starting at 14 points in Accessibility Lab and measure translucent text against its background.

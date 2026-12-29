@@ -84,10 +84,10 @@ public struct ColorSpaceConverter {
     ///
     /// - Returns: A ``ColorComponents`` structure containing all color space representations
     public func getAllColorComponents() -> ColorComponents {
-        let rgb = color.rgbaComponents()
-
-        // Get HSL
-        let hsl = color.hslComponents() ?? (hue: 0, saturation: 0, lightness: 0)
+        let platform = AppearanceResolvedSRGBA.platformColor(color)
+        let resolved = platform.flatMap { AppearanceResolvedSRGBA.components(of: $0) }
+        let rgb = resolved ?? (red: 0, green: 0, blue: 0, alpha: 0)
+        let hsl = color.hslComponents(resolving: resolved) ?? (hue: 0, saturation: 0, lightness: 0)
 
         // Get HSB
         var hue: CGFloat = 0
@@ -95,15 +95,7 @@ public struct ColorSpaceConverter {
         var brightness: CGFloat = 0
         var alpha: CGFloat = 0
 
-        #if canImport(UIKit)
-        UIColor(self.color).getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
-        #elseif canImport(AppKit)
-        let nsColor = NSColor(self.color)
-        // Convert to RGB colorspace first to avoid NSInvalidArgumentException
-        if let rgbColor = nsColor.usingColorSpace(.sRGB) {
-            rgbColor.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
-        }
-        #endif
+        platform?.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
 
         let hsb = (hue: Double(hue), saturation: Double(saturation), brightness: Double(brightness))
 
@@ -132,6 +124,13 @@ public struct ColorSpaceConverter {
 
 /// Pure sRGB/D65 conversions. Internal XYZ uses reference-white Y = 1.
 enum SRGBColorConversion {
+    typealias RGB = (red: Double, green: Double, blue: Double)
+    static let d65 = (x: 0.95047, y: 1.0, z: 1.08883)
+
+    static func encoded(_ value: CGFloat) -> CGFloat {
+        value > 0.0031308 ? 1.055 * pow(value, 1 / 2.4) - 0.055 : 12.92 * value
+    }
+
     static func hsl(
         from rgb: (red: Double, green: Double, blue: Double)
     ) -> (hue: Double, saturation: Double, lightness: Double) {
@@ -145,27 +144,17 @@ enum SRGBColorConversion {
         let saturation = lightness > 0.5
             ? chroma / (2 - maximum - minimum)
             : chroma / (maximum + minimum)
-        let hue: Double
-        if maximum == rgb.red {
-            hue = ((rgb.green - rgb.blue) / chroma + (rgb.green < rgb.blue ? 6 : 0)) / 6
-        } else if maximum == rgb.green {
-            hue = ((rgb.blue - rgb.red) / chroma + 2) / 6
-        } else {
-            hue = ((rgb.red - rgb.green) / chroma + 4) / 6
-        }
-
+        let hue = ResolvedSRGBA.hue(of: rgb, maximum: maximum, chroma: chroma)
         return (hue: hue, saturation: saturation, lightness: lightness)
     }
 
     static func xyz(from rgb: (red: Double, green: Double, blue: Double)) -> (x: Double, y: Double, z: Double) {
-        func linearize(_ value: Double) -> Double {
-            value > 0.04045 ? pow((value + 0.055) / 1.055, 2.4) : value / 12.92
-        }
+        let linear = linearRGB(rgb)
+        return ResolvedSRGBA.xyzFromLinearRGB(linear.red, linear.green, linear.blue)
+    }
 
-        let r = linearize(rgb.red)
-        let g = linearize(rgb.green)
-        let b = linearize(rgb.blue)
-        return ResolvedSRGBA.xyzFromLinearRGB(r, g, b)
+    static func linearRGB(_ rgb: RGB) -> RGB {
+        (wcagLinearized(rgb.red), wcagLinearized(rgb.green), wcagLinearized(rgb.blue))
     }
 
     static func lab(from xyz: (x: Double, y: Double, z: Double)) -> (l: Double, a: Double, b: Double) {
@@ -174,9 +163,9 @@ enum SRGBColorConversion {
             value > 0.008856 ? pow(value, 1.0 / 3.0) : 7.787 * value + 16.0 / 116.0
         }
 
-        let fx = transform(xyz.x / 0.95047)
+        let fx = transform(xyz.x / d65.x)
         let fy = transform(xyz.y)
-        let fz = transform(xyz.z / 1.08883)
+        let fz = transform(xyz.z / d65.z)
 
         return (l: 116 * fy - 16, a: 500 * (fx - fy), b: 200 * (fy - fz))
     }
@@ -197,9 +186,11 @@ enum SRGBColorConversion {
     static func wcagRelativeLuminance(
         _ rgb: (red: Double, green: Double, blue: Double)
     ) -> Double {
-        0.2126 * wcagLinearized(rgb.red)
-            + 0.7152 * wcagLinearized(rgb.green)
-            + 0.0722 * wcagLinearized(rgb.blue)
+        luminance(linear: linearRGB(rgb))
+    }
+
+    static func luminance(linear: RGB) -> Double {
+        0.2126 * linear.red + 0.7152 * linear.green + 0.0722 * linear.blue
     }
 
     static func wcagLinearized(_ component: Double) -> Double {

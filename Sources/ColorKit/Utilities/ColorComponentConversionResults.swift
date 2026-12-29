@@ -172,22 +172,8 @@ private struct BoundedColorConversion {
         let minimum = min(r, g, b)
         let chroma = maximum - minimum
         let lightness = (maximum + minimum) / 2
-        let hue: Double
-        if chroma == 0 {
-            hue = 0
-        } else {
-            let sector: Double
-            if maximum == r {
-                sector = (g - b) / chroma + (g < b ? 6 : 0)
-            } else if maximum == g {
-                sector = (b - r) / chroma + 2
-            } else {
-                sector = (r - g) / chroma + 4
-            }
-            // Rounding near red can reach exactly one turn; zero is the same hue.
-            hue = (sector / 6).truncatingRemainder(dividingBy: 1)
-        }
-        // Subtract before adding near white to avoid rounding the denominator to zero.
+        let hue = ResolvedSRGBA.hue(of: rgb.rgb, maximum: maximum, chroma: chroma)
+            .truncatingRemainder(dividingBy: 1)
         let denominator = lightness > 0.5 ? (1 - maximum) + (1 - minimum) : maximum + minimum
         hsl = HSLComponents(hue: hue, saturation: chroma == 0 ? 0 : chroma / denominator, lightness: lightness)
         hsb = HSBComponents(hue: hue, saturation: maximum == 0 ? 0 : chroma / maximum, brightness: maximum)
@@ -198,13 +184,7 @@ private struct BoundedColorConversion {
             yellow: maximum == 0 ? 0 : (maximum - b) / maximum,
             key: 1 - maximum
         )
-        hex = String(
-            format: "#%02X%02X%02X%02X",
-            Int((r * 255).rounded()),
-            Int((g * 255).rounded()),
-            Int((b * 255).rounded()),
-            Int((rgb.alpha * 255).rounded())
-        )
+        hex = rgb.hexValue
     }
 }
 

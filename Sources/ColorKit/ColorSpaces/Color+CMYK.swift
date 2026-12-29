@@ -149,11 +149,11 @@ public extension Color {
         let clampedCyan = max(0, min(1, cyan))
         let clampedMagenta = max(0, min(1, magenta))
         let clampedYellow = max(0, min(1, yellow))
-        let clampedKey = max(0, min(1, key))
+        let remaining = 1 - max(0, min(1, key))
 
-        let r = (1 - clampedCyan) * (1 - clampedKey)
-        let g = (1 - clampedMagenta) * (1 - clampedKey)
-        let b = (1 - clampedYellow) * (1 - clampedKey)
+        let r = (1 - clampedCyan) * remaining
+        let g = (1 - clampedMagenta) * remaining
+        let b = (1 - clampedYellow) * remaining
 
         self.init(red: r, green: g, blue: b)
     }

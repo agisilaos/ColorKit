@@ -95,14 +95,16 @@ public extension Color {
     /// - Returns: A tuple containing L*, a*, and b*, or `nil` if the color cannot be
     ///            resolved or conversion does not produce finite coordinates.
     func labComponents() -> (L: CGFloat, a: CGFloat, b: CGFloat)? {
+        labComponents(resolving: ResolvedSRGBA.resolve(self))
+    }
+
+    internal func labComponents(resolving source: @autoclosure () -> ResolvedSRGBA?) -> (L: CGFloat, a: CGFloat, b: CGFloat)? {
         if let cachedComponents = ColorCache.shared.getCachedLABComponents(for: self) {
             return cachedComponents
         }
 
-        guard let resolved = ResolvedSRGBA.resolve(self) else { return nil }
-        let xyz = SRGBColorConversion.xyz(
-            from: (Double(resolved.red), Double(resolved.green), Double(resolved.blue))
-        )
+        guard let resolved = source() else { return nil }
+        let xyz = SRGBColorConversion.xyz(from: resolved.rgb)
         let lab = SRGBColorConversion.lab(from: xyz)
         guard lab.l.isFinite, lab.a.isFinite, lab.b.isFinite else { return nil }
         let result = (L: CGFloat(lab.l), a: CGFloat(lab.a), b: CGFloat(lab.b))
@@ -163,27 +165,19 @@ public extension Color {
         }
 
         // Reference values for D65 illuminant
-        let xn: CGFloat = 0.95047
-        let yn: CGFloat = 1.0
-        let zn: CGFloat = 1.08883
+        let white = SRGBColorConversion.d65
+        let x = CGFloat(white.x) * finv(fx)
+        let y = finv(fy)
+        let z = CGFloat(white.z) * finv(fz)
 
-        let x = xn * finv(fx)
-        let y = yn * finv(fy)
-        let z = zn * finv(fz)
-
-        // XYZ to RGB
         let r = 3.2404542 * x - 1.5371385 * y - 0.4985314 * z
         let g = -0.9692660 * x + 1.8760108 * y + 0.0415560 * z
         let b = 0.0556434 * x - 0.2040259 * y + 1.0572252 * z
 
         // Linearized RGB to sRGB
-        func delinearize(_ v: CGFloat) -> CGFloat {
-            v > 0.0031308 ? 1.055 * pow(v, 1 / 2.4) - 0.055 : 12.92 * v
-        }
-
-        let rc = max(0, min(1, delinearize(r)))
-        let gc = max(0, min(1, delinearize(g)))
-        let bc = max(0, min(1, delinearize(b)))
+        let rc = max(0, min(1, SRGBColorConversion.encoded(r)))
+        let gc = max(0, min(1, SRGBColorConversion.encoded(g)))
+        let bc = max(0, min(1, SRGBColorConversion.encoded(b)))
 
         self.init(red: rc, green: gc, blue: bc)
     }

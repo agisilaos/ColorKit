@@ -34,7 +34,8 @@ struct ResolvedSRGBA {
 
     /// Resolves fixed RGB or grayscale inputs without consulting appearance or caches.
     static func resolve(_ color: Color) -> Self? {
-        try? resolveResult(color).get()
+        guard case let .success(snapshot) = resolveResult(color) else { return nil }
+        return snapshot
     }
 
     /// Uses the same fixed resolution policy while retaining its first observable blocker.
@@ -45,27 +46,20 @@ struct ResolvedSRGBA {
             return .failure(.unsupportedColorModel)
         }
         guard let components = source.components,
-              components.count == space.numberOfComponents + 1,
-              components.allSatisfy({ $0.isFinite }),
+              components.count == space.numberOfComponents + 1 else { return .failure(.invalidComponents) }
+        if let sRGB = standardSpace, let extendedSRGB = extendedSpace,
+           CFEqual(space, sRGB) || CFEqual(space, extendedSRGB) {
+            guard let snapshot = Self(sRGBComponents: components) else { return .failure(.invalidComponents) }
+            return .success(snapshot)
+        }
+
+        guard components.allSatisfy({ $0.isFinite }),
               let alpha = components.last,
               (0...1).contains(alpha) else { return .failure(.invalidComponents) }
-        guard let sRGB = standardSpace, let extendedSRGB = extendedSpace else {
-            return .failure(.colorSpaceConversionFailed)
-        }
-
-        let resolved: [CGFloat]
-        if CFEqual(space, sRGB) || CFEqual(space, extendedSRGB) {
-            // These spaces share an encoding. Avoid conversion drift in existing sRGB values.
-            resolved = components
-        } else {
-            guard let converted = source.converted(to: extendedSRGB, intent: .relativeColorimetric, options: nil),
-                  let convertedComponents = converted.components else {
-                return .failure(.colorSpaceConversionFailed)
-            }
-            resolved = convertedComponents
-        }
-
-        guard let snapshot = Self(sRGBComponents: resolved) else {
+        guard let extendedSRGB = extendedSpace,
+              let converted = source.converted(to: extendedSRGB, intent: .relativeColorimetric, options: nil),
+              let resolved = converted.components,
+              let snapshot = Self(sRGBComponents: resolved) else {
             return .failure(.colorSpaceConversionFailed)
         }
         return .success(snapshot)
@@ -86,21 +80,41 @@ struct ResolvedSRGBA {
 ///
 /// Prefer ``ResolvedSRGBA`` wherever a measurement must be reproducible from its inputs.
 enum AppearanceResolvedSRGBA {
+    typealias Components = (red: Double, green: Double, blue: Double, alpha: Double)
+
+    #if canImport(UIKit)
+    typealias PlatformColor = UIColor
+    #elseif canImport(AppKit)
+    typealias PlatformColor = NSColor
+    #endif
+
+    static func platformColor(_ color: Color) -> PlatformColor? {
+        #if canImport(UIKit)
+        UIColor(color)
+        #elseif canImport(AppKit)
+        NSColor(color).usingColorSpace(.sRGB)
+        #endif
+    }
+
     /// Resolves a color to unpremultiplied sRGBA components, which may extend beyond 0-1 on UIKit.
     ///
     /// - Returns: The components, or `nil` when the platform color cannot produce them,
     ///   as for a pattern color.
-    static func resolve(_ color: Color) -> (red: Double, green: Double, blue: Double, alpha: Double)? {
+    static func resolve(_ color: Color) -> Components? {
+        guard let platform = platformColor(color) else { return nil }
+        return components(of: platform)
+    }
+
+    static func components(of platform: PlatformColor) -> Components? {
         var red: CGFloat = 0
         var green: CGFloat = 0
         var blue: CGFloat = 0
         var alpha: CGFloat = 0
 
         #if canImport(UIKit)
-        guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
+        guard platform.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return nil }
         #elseif canImport(AppKit)
-        guard let converted = NSColor(color).usingColorSpace(.sRGB) else { return nil }
-        converted.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        platform.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         #endif
 
         return (Double(red), Double(green), Double(blue), Double(alpha))
@@ -114,5 +128,49 @@ extension ResolvedSRGBA {
             y: r * 0.2126729 + g * 0.7151522 + b * 0.0721750,
             z: r * 0.0193339 + g * 0.1191920 + b * 0.9503041
         )
+    }
+}
+
+extension ResolvedSRGBA {
+    var rgb: (red: Double, green: Double, blue: Double) {
+        (Double(red), Double(green), Double(blue))
+    }
+
+    private static let digits = Array("0123456789ABCDEF".utf8)
+
+    // Callers check gamut before quantizing. Alpha is validated during resolution.
+    var hexUTF8: [UInt8] {
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(9)
+        bytes.append(35)
+        func append(_ channel: CGFloat) {
+            let value = Int((channel * 255).rounded())
+            bytes.append(Self.digits[value >> 4])
+            bytes.append(Self.digits[value & 15])
+        }
+        append(red)
+        append(green)
+        append(blue)
+        append(alpha)
+        return bytes
+    }
+
+    var hexValue: String {
+        // Only ASCII digits and the leading hash are emitted.
+        // swiftlint:disable:next optional_data_string_conversion
+        String(decoding: hexUTF8, as: UTF8.self)
+    }
+
+    static func hue(
+        of rgb: (red: Double, green: Double, blue: Double), maximum: Double, chroma: Double
+    ) -> Double {
+        guard chroma != 0 else { return 0 }
+        if maximum == rgb.red {
+            return ((rgb.green - rgb.blue) / chroma + (rgb.green < rgb.blue ? 6 : 0)) / 6
+        }
+        if maximum == rgb.green {
+            return ((rgb.blue - rgb.red) / chroma + 2) / 6
+        }
+        return ((rgb.red - rgb.green) / chroma + 4) / 6
     }
 }
